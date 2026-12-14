@@ -36,8 +36,14 @@ public class MainActivity extends Activity {
     private TextView nativeWarning;
     private View restartHelp, restartButton;
     private PhoneView phone;
-    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuPermListener = (req, res) -> runOnUiThread(this::refresh);
-    private final rikka.shizuku.Shizuku.OnBinderReceivedListener shizukuBinderListener = () -> runOnUiThread(this::refresh);
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuPermListener = (req, res) -> runOnUiThread(() -> {
+        if (ShizukuHelper.granted()) ShizukuHelper.ensureAssistantBoundAsync();
+        refresh();
+    });
+    private final rikka.shizuku.Shizuku.OnBinderReceivedListener shizukuBinderListener = () -> runOnUiThread(() -> {
+        if (ShizukuHelper.granted()) ShizukuHelper.ensureAssistantBoundAsync();
+        refresh();
+    });
 
     @Override
     protected void attachBaseContext(Context base) {

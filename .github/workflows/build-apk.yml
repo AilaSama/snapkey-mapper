@@ -25,27 +25,53 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Run unit tests & build APKs
-        run: ./gradlew testFullDebugUnitTest assembleFullDebug assembleLiteDebug
+      - name: Decode persistent release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.SNAPKEY_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > /tmp/snapkey-release.jks
+            echo "SNAPKEY_KEYSTORE=/tmp/snapkey-release.jks" >> "$GITHUB_ENV"
+            echo "SIGNED_RELEASE=true" >> "$GITHUB_ENV"
+          else
+            echo "SIGNED_RELEASE=false" >> "$GITHUB_ENV"
+          fi
 
-      - name: Prepare named APKs
+      - name: Run unit tests & build APKs
+        env:
+          SNAPKEY_KEY_PASSWORD: ${{ secrets.SNAPKEY_KEY_PASSWORD }}
+        run: |
+          if [ "$SIGNED_RELEASE" = "true" ]; then
+            ./gradlew testFullDebugUnitTest assembleFullRelease assembleLiteRelease
+          else
+            ./gradlew testFullDebugUnitTest assembleFullDebug assembleLiteDebug
+          fi
+
+      - name: Prepare named APKs & checksums
         run: |
           mkdir -p release-apks
-          cp app/build/outputs/apk/full/debug/*.apk release-apks/snapkey-mapper-gemini-full.apk
-          cp app/build/outputs/apk/lite/debug/*.apk release-apks/snapkey-mapper-gemini-lite.apk
+          if [ "$SIGNED_RELEASE" = "true" ]; then
+            cp app/build/outputs/apk/full/release/*.apk release-apks/snapkey-mapper-gemini-full.apk
+            cp app/build/outputs/apk/lite/release/*.apk release-apks/snapkey-mapper-gemini-lite.apk
+          else
+            cp app/build/outputs/apk/full/debug/*.apk release-apks/snapkey-mapper-gemini-full.apk
+            cp app/build/outputs/apk/lite/debug/*.apk release-apks/snapkey-mapper-gemini-lite.apk
+          fi
+          sha256sum release-apks/*.apk > release-apks/SHA256SUMS.txt
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
           name: snapkey-mapper-gemini-apks
-          path: release-apks/*.apk
+          path: release-apks/*
 
-      - name: Publish GitHub Release (direct APK download)
+      - name: Publish GitHub Release (direct signed APK download)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.20-build-${{ github.run_number }}"
-          gh release create "$TAG" release-apks/*.apk \
+          TAG="v1.0.21-build-${{ github.run_number }}"
+          SUMS=$(cat release-apks/SHA256SUMS.txt)
+          gh release create "$TAG" release-apks/snapkey-mapper-gemini-full.apk release-apks/snapkey-mapper-gemini-lite.apk \
             --title "SnapKey Mapper Material 3 & Gemini ($TAG)" \
-            --notes "Automated build for commit ${{ github.sha }}. Gemini overlay presets verified on OPPO Reno16 (PMM110, ColorOS 17.0.0.101 / Android 17)." \
+            --notes "Persistent signed release build for commit ${{ github.sha }}. Future builds share the same signing key so you can upgrade in-place without uninstalling.\n\n\`\`\`\n${SUMS}\n\`\`\`" \
             --latest
