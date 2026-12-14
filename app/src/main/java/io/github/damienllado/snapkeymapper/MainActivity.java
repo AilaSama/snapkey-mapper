@@ -29,13 +29,15 @@ public class MainActivity extends Activity {
     private static final String[] GESTURES = Prefs.GESTURES;
     private static final int PICKED = 3, IMPORTED = 4;
 
-    private TextView heroState;
+    private TextView heroState, shizukuChip;
     private LinearLayout stepsBox;
     private View addStep, addStepHelp;
     private View setupCard, heroCard, targetCard, gestureCard, shareCard, historyLink, finderLink;
     private TextView nativeWarning;
     private View restartHelp, restartButton;
     private PhoneView phone;
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuPermListener = (req, res) -> runOnUiThread(this::refresh);
+    private final rikka.shizuku.Shizuku.OnBinderReceivedListener shizukuBinderListener = () -> runOnUiThread(this::refresh);
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -63,29 +65,38 @@ public class MainActivity extends Activity {
         gesture(content);
         target(content);
         share(content);
-        TextView history = Ui.text(this, getString(R.string.history_title), 14, Ui.accent);
-        history.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
-        history.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
-        historyLink = Ui.add(content, history, 6);
-        TextView finder = Ui.text(this, getString(R.string.report_entry), 14, Ui.accent);
-        finder.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
-        finder.setOnClickListener(v -> startActivity(new Intent(this, ReportActivity.class)));
-        finderLink = Ui.add(content, finder, 0);
+        TextView history = Ui.outlinedButton(this, getString(R.string.history_title), v -> startActivity(new Intent(this, HistoryActivity.class)));
+        historyLink = Ui.add(content, history, 14);
+        TextView finder = Ui.outlinedButton(this, getString(R.string.report_entry), v -> startActivity(new Intent(this, ReportActivity.class)));
+        finderLink = Ui.add(content, finder, 10);
         // the listener sees the key only if it started while the app was on screen (Android 13+): restart it from here
         TextView help = Ui.body(this, getString(R.string.listen_restart_help));
-        help.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-        restartHelp = Ui.add(content, help, 10);
+        help.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        restartHelp = Ui.add(content, help, 16);
         restartButton = Ui.add(content, Ui.button(this, getString(R.string.listen_restart), false,
-                v -> ListenService.restart(this, () -> heroState.postDelayed(this::refresh, 300))), 4);
+                v -> ListenService.restart(this, () -> heroState.postDelayed(this::refresh, 300))), 8);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
         Ui.barsAppearance(this);
+        try {
+            rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuPermListener);
+            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener);
+        } catch (Throwable ignore) {}
         // first launch, or setup not finished: the guided setup comes first
         if (SetupActivity.done(this) < SetupActivity.TOTAL) startActivity(new Intent(this, SetupActivity.class));
         else if (getIntent().getBooleanExtra("restart", false)) startListening();
         if (b == null) importLink(getIntent()); // not again when Android rebuilds the screen
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuPermListener);
+            rikka.shizuku.Shizuku.removeBinderReceivedListener(shizukuBinderListener);
+        } catch (Throwable ignore) {}
+        super.onDestroy();
     }
 
     /** An "Add to my key" link of the website: asks which press gets the shortcut, showing what each one does now, then opens its library screen, where "Use this shortcut" replaces that press. */
@@ -144,17 +155,13 @@ public class MainActivity extends Activity {
         TextView name = Ui.text(this, "SnapKey Mapper", 20, Ui.ink);
         name.setTypeface(Ui.display);
         bar.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextView lang = Ui.text(this, Lang.label(this) + " ▾", 13, Ui.ink);
-        lang.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        lang.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        Ui.ripple(lang, Ui.shape(this, Ui.soft, 14, Ui.line));
+        TextView lang = Ui.chip(this, Lang.label(this) + " ▾", Ui.secondaryContainer, Ui.onSecondaryContainer, v -> chooseLanguage());
         lang.setContentDescription(getString(R.string.lang_title));
-        lang.setOnClickListener(v -> chooseLanguage());
         bar.addView(lang);
         TextView menu = Ui.text(this, "☰", 22, Ui.ink);
         menu.setGravity(Gravity.CENTER);
         menu.setContentDescription(getString(R.string.menu));
-        Ui.ripple(menu, Ui.shape(this, 0, 20, 0));
+        Ui.ripple(menu, Ui.shape(this, 0, 24, 0));
         menu.setOnClickListener(this::showMenu);
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48));
         mp.leftMargin = Ui.dp(this, 4);
@@ -170,13 +177,15 @@ public class MainActivity extends Activity {
         items.add(0, 3, 2, R.string.finder_title);
         items.add(0, 4, 3, R.string.menu_help);
         items.add(0, 5, 4, R.string.menu_diag);
-        items.add(0, 6, 5, R.string.menu_support);
+        items.add(0, 7, 5, R.string.menu_gemini_diag);
+        items.add(0, 6, 6, R.string.menu_support);
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: startActivity(new Intent(this, SetupActivity.class)); break;
                 case 2: startActivityForResult(new Intent(this, LibraryActivity.class), PICKED); break;
                 case 3: startActivity(new Intent(this, FinderActivity.class)); break;
                 case 5: Diagnostic.copy(this); break;
+                case 7: Diagnostic.geminiProbe(this); break;
                 case 6: startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sponsors/Damien-llado"))); break;
                 default: startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.help_url))));
             }
@@ -185,25 +194,27 @@ public class MainActivity extends Activity {
         m.show();
     }
 
-    /** Dark gradient card: state, the big start button and the tilted phone. */
+    /** Material 3 Expressive Tonal Hero Card: live listening state, one-tap Shizuku status chip, and Dynamic Color phone. */
     private void hero(LinearLayout top) {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        int p = Ui.dp(this, 20);
-        card.setPadding(p, p, Ui.dp(this, 8), p);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF0B6E50, 0xFF0C3328});
-        g.setCornerRadius(Ui.dp(this, 28));
-        card.setBackground(g);
-        card.setElevation(Ui.dp(this, 4));
+        int p = Ui.dp(this, 22);
+        card.setPadding(p, p, Ui.dp(this, 10), p);
+        card.setBackground(Ui.shape(this, Ui.primaryContainer, 28, 0));
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
-        heroState = Ui.text(this, "", 16, 0xFFF0FFF7);
+        heroState = Ui.text(this, "", 18, Ui.onPrimaryContainer);
         heroState.setTypeface(Ui.display);
+        heroState.setLineSpacing(0, 1.15f);
         left.addView(heroState);
+        shizukuChip = Ui.chip(this, "", Ui.card, Ui.ink, v -> ShizukuHelper.requestOrOpen(this));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.topMargin = Ui.dp(this, 12);
+        left.addView(shizukuChip, cp);
         card.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         phone = new PhoneView(this);
-        card.addView(phone, new LinearLayout.LayoutParams(Ui.dp(this, 110), Ui.dp(this, 150)));
-        heroCard = Ui.add(top, card, 0);
+        card.addView(phone, new LinearLayout.LayoutParams(Ui.dp(this, 106), Ui.dp(this, 146)));
+        heroCard = Ui.add(top, card, 4);
     }
 
     /** Shown until every setup step is done. */
@@ -228,18 +239,30 @@ public class MainActivity extends Activity {
         addStep = Ui.add(card, Ui.button(this, getString(R.string.step_add), false, v -> addStep()), 14);
         addStepHelp = Ui.add(card, Ui.body(this, getString(R.string.step_add_help)), 6);
         Ui.add(card, Ui.button(this, getString(R.string.library_open), true,
-                v -> startActivityForResult(new Intent(this, LibraryActivity.class), PICKED)), 8);
-        Ui.add(card, Ui.button(this, getString(R.string.app_choose), false,
-                v -> startActivityForResult(new Intent(this, AppPickerActivity.class), PICKED)), 8);
-        Ui.add(card, Ui.button(this, getString(R.string.target_link_enter), false, v -> enterLink(1)), 8);
-        Ui.add(card, Ui.button(this, getString(R.string.target_test), false, v -> {
+                v -> startActivityForResult(new Intent(this, LibraryActivity.class), PICKED)), 12);
+        LinearLayout pickRow = new LinearLayout(this);
+        LinearLayout.LayoutParams half1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        half1.rightMargin = Ui.dp(this, 5);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        half2.leftMargin = Ui.dp(this, 5);
+        pickRow.addView(Ui.button(this, getString(R.string.app_choose), false,
+                v -> startActivityForResult(new Intent(this, AppPickerActivity.class), PICKED)), half1);
+        pickRow.addView(Ui.button(this, getString(R.string.target_link_enter), false, v -> enterLink(1)), half2);
+        Ui.add(card, pickRow, 10);
+        LinearLayout utilRow = new LinearLayout(this);
+        LinearLayout.LayoutParams half3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        half3.rightMargin = Ui.dp(this, 5);
+        LinearLayout.LayoutParams half4 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        half4.leftMargin = Ui.dp(this, 5);
+        utilRow.addView(Ui.outlinedButton(this, getString(R.string.target_test), v -> {
             String failed = History.run(this, Prefs.gesture(this), false);
             if (failed != null) Toast.makeText(this, getString(R.string.toast_cannot_open, failed), Toast.LENGTH_LONG).show();
-        }), 8);
-        Ui.add(card, Ui.button(this, getString(R.string.target_clear), false, v -> {
+        }), half3);
+        utilRow.addView(Ui.outlinedButton(this, getString(R.string.target_clear), v -> {
             Prefs.clearTarget(this);
             refresh();
-        }), 8);
+        }), half4);
+        Ui.add(card, utilRow, 10);
         targetCard = Ui.add(top, card, 14);
     }
 
@@ -342,6 +365,11 @@ public class MainActivity extends Activity {
         int done = SetupActivity.done(this), total = SetupActivity.TOTAL;
         boolean on = ListenService.running;
         heroState.setText(on ? getString(R.string.state_listening) : Prefs.paused(this) ? getString(R.string.state_paused) : done == total ? getString(R.string.state_choose) : getString(R.string.state_setup, done, total));
+        boolean shizukuOk = ShizukuHelper.granted();
+        boolean shizukuOn = ShizukuHelper.running();
+        shizukuChip.setText(shizukuOk ? getString(R.string.shizuku_ready) : shizukuOn ? getString(R.string.shizuku_grant) : getString(R.string.shizuku_off));
+        Ui.ripple(shizukuChip, Ui.shape(this, shizukuOk ? Ui.accent : Ui.card, 17, 0));
+        shizukuChip.setTextColor(shizukuOk ? Ui.accentInk : Ui.ink);
         phone.setListening(on);
         boolean ready = done == total;
         setupCard.setVisibility(ready ? View.GONE : View.VISIBLE);

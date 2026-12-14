@@ -28,7 +28,7 @@ public class ListenService extends Service {
     private static final Pattern PRESS = Pattern.compile("downTime=(\\d+)");
     // "logcat -v uid" writes "I/Tag(  1000: 1234): ..." (or "system:" on some builds): the writer of the line
     private static final Pattern SYSTEM = Pattern.compile("^./[^(]*\\(\\s*(1000|system)\\s*:");
-    private volatile long lastRelease, alreadySeen;
+    private volatile long lastRelease, alreadySeen, lastDirectFire;
     private volatile int presses;
     private volatile boolean stopRequested;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -71,12 +71,25 @@ public class ListenService extends Service {
                         diagnostic(getString(R.string.diag_blocked));
                         return;
                     }
-                    // Only the release line is read: it carries press and release times (in nanoseconds)
+                    // Match either standard key-release lines (ACTION_UP + downTime/eventTime) or direct ColorOS event lines (e.g. PowerKey:onLongPress)
                     String pattern = Prefs.pattern(this); // read at each line: a change applies at once, no restart
-                    if (pattern.isEmpty() || !l.contains(pattern) || !l.contains("ACTION_UP")) return;
+                    if (pattern.isEmpty() || !l.contains(pattern)) return;
                     // Any app can write to the log: only lines written by Android itself (uid 1000, "system") count,
                     // so an app cannot fire the target by writing a fake key line
                     if (!SYSTEM.matcher(l).find()) return;
+                    if (!l.contains("ACTION_UP")) {
+                        // Direct single-line ColorOS trigger (e.g. KEYLOG_SinglePowerKeyMonitor / PowerKey:onLongPress on Reno16 ColorOS 17)
+                        if (pattern.startsWith("KEYCODE_")) return;
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        if (now - lastDirectFire < 700) return;
+                        lastDirectFire = now;
+                        boolean wantsLong = pattern.toLowerCase(java.util.Locale.ROOT).contains("long");
+                        String directGesture = wantsLong && Prefs.hasTarget(this, "long") ? "long"
+                                : Prefs.hasTarget(this, "single") ? "single"
+                                : Prefs.hasTarget(this, "long") ? "long" : "double";
+                        fire(directGesture);
+                        return;
+                    }
                     Matcher end = RELEASE.matcher(l), start = PRESS.matcher(l);
                     if (!end.find() || !start.find()) return;
                     long release = Long.parseLong(end.group(1)) / 1_000_000, press = Long.parseLong(start.group(1)) / 1_000_000;

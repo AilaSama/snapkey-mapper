@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.damienllado.snapkeymapper"
         minSdk = 30
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.0.16"
+        versionCode = 22
+        versionName = "1.0.20-gemini-m3"
     }
 
     // "full" sets the log permission up by itself (wireless debugging on this phone, needs the internet permission
@@ -51,6 +51,9 @@ android {
 }
 
 dependencies {
+    // Shizuku API for root-free system-level KEYCODE_ASSIST (219) / KEYCODE_VOICE_ASSIST (231) on ColorOS 17
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     // In-app ADB client (GPL-3.0-or-later OR Apache-2.0) and its TLS 1.3 provider and certificate generator
     "fullImplementation"("com.github.MuntashirAkon:libadb-android:3.1.1")
     "fullImplementation"("org.conscrypt:conscrypt-android:2.7.0")

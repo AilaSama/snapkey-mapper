@@ -31,10 +31,17 @@ final class Actions {
     }
 
     private static final java.util.List<String> NAMES = java.util.Arrays.asList("torch", "ringer", "play-pause", "next", "previous",
-            "ring", "vibrate", "silent", "ring-vibrate", "unlocked-only");
+            "ring", "vibrate", "silent", "ring-vibrate", "unlocked-only", "gemini", "gemini-voice");
     /** Put first in a series: the actions after it run only when the phone is unlocked with the screen on (see History.run). */
     static final String UNLOCKED_ONLY = SCHEME + "unlocked-only";
+    /** Native Gemini overlay (Circle to Search / Assist, KEYCODE_ASSIST = 219) via Shizuku. */
+    static final String GEMINI = SCHEME + "gemini";
+    /** Native Gemini voice input overlay (long-press KEYCODE_ASSIST = 219) via Shizuku. */
+    static final String GEMINI_VOICE = SCHEME + "gemini-voice";
     private static final String TIMED = SCHEME + "silent?for=";
+
+    /** True when a built-in action opens UI and therefore ends a multi-step gesture chain. */
+    static boolean opensUi(String link) { return GEMINI.equals(link) || GEMINI_VOICE.equals(link); }
 
     /** Minutes of a "snapkey:silent?for=N" link: 0 when the link has no duration, -1 when N is not a number from 1 to 1440 (a day). */
     static int minutes(String link) {
@@ -72,6 +79,8 @@ final class Actions {
                 fixed(c, c.getSystemService(AudioManager.class).getRingerMode() == AudioManager.RINGER_MODE_NORMAL ? AudioManager.RINGER_MODE_VIBRATE : AudioManager.RINGER_MODE_NORMAL);
                 break;
             case "unlocked-only": break; // on its own it does nothing
+            case "gemini": ShizukuHelper.keyEvent(c, KeyEvent.KEYCODE_ASSIST, false); break; // 219: 即圈即问 / Gemini 浮窗
+            case "gemini-voice": ShizukuHelper.keyEvent(c, KeyEvent.KEYCODE_ASSIST, true); break; // --longpress 219: Gemini 语音浮窗
             case "play-pause": media(c, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); break;
             case "next": media(c, KeyEvent.KEYCODE_MEDIA_NEXT); break;
             case "previous": media(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS); break;

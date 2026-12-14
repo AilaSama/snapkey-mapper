@@ -111,10 +111,13 @@ final class Recipes {
             for (Recipe r : a.recipes) {
                 int i = r.link.indexOf('[');
                 if (i < 0 && r.link.equals(link)) return r;
-                // a bare "https://" start would match every web link
-                if (i > len && !r.link.substring(0, i).endsWith("://") && link.startsWith(r.link.substring(0, i))) {
-                    best = r;
-                    len = i;
+                if (i > len) {
+                    String prefix = r.link.substring(0, i);
+                    // bare "https://" or "intent:" starts would match every web or custom intent link (e.g. gmail-compose-to-person)
+                    if (!prefix.endsWith("://") && !prefix.equals("intent:") && link.startsWith(prefix)) {
+                        best = r;
+                        len = i;
+                    }
                 }
             }
         }

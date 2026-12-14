@@ -1,0 +1,51 @@
+name: Build SnapKey Mapper (Material 3 & Gemini)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'README*.md'
+      - 'LICENSE'
+      - 'THIRD-PARTY-NOTICES.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Run unit tests & build APKs
+        run: ./gradlew testFullDebugUnitTest assembleFullDebug assembleLiteDebug
+
+      - name: Prepare named APKs
+        run: |
+          mkdir -p release-apks
+          cp app/build/outputs/apk/full/debug/*.apk release-apks/snapkey-mapper-gemini-full.apk
+          cp app/build/outputs/apk/lite/debug/*.apk release-apks/snapkey-mapper-gemini-lite.apk
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapkey-mapper-gemini-apks
+          path: release-apks/*.apk
+
+      - name: Publish GitHub Release (direct APK download)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.20-build-${{ github.run_number }}"
+          gh release create "$TAG" release-apks/*.apk \
+            --title "SnapKey Mapper Material 3 & Gemini ($TAG)" \
+            --notes "Automated build for commit ${{ github.sha }}. Gemini overlay presets verified on OPPO Reno16 (PMM110, ColorOS 17.0.0.101 / Android 17)." \
+            --latest

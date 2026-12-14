@@ -12,10 +12,10 @@ import android.graphics.Shader;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
 
-/** A small tilted phone with app tiles; the Snap Key on its left edge glows while the app listens. */
+/** A Material You tilted phone illustration; its screen and Snap Key glow adapt to the active Dynamic Color palette. */
 final class PhoneView extends View {
-    private static final int[] TILES = {0xFF1DB954, 0xFFFC4C02, 0xFF25D366, 0xFF4285F4, 0xFFD97757, 0xFFE3B23C,
-            0xFFE2557A, 0xFF5B8DEF, 0xFF8E6BF0, 0xFF2FD39A, 0xFFF08A3E, 0xFF12A8A8};
+    private static final int[] TILES = {0xFF4285F4, 0xFF34A853, 0xFFFBBC05, 0xFFEA4335, 0xFF8E6BF0, 0xFF2FD39A,
+            0xFFE2557A, 0xFF5B8DEF, 0xFFF08A3E, 0xFF12A8A8, 0xFF1DB954, 0xFFD97757};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private boolean listening;
@@ -28,7 +28,7 @@ final class PhoneView extends View {
         setRotationX(8);
         setRotation(3);
         setCameraDistance(Ui.dp(c, 900));
-        ObjectAnimator float1 = ObjectAnimator.ofFloat(this, "translationY", -Ui.dp(c, 5), Ui.dp(c, 5));
+        ObjectAnimator float1 = ObjectAnimator.ofFloat(this, "translationY", -Ui.dp(c, 4), Ui.dp(c, 4));
         float1.setDuration(2600);
         float1.setRepeatMode(ValueAnimator.REVERSE);
         float1.setRepeatCount(ValueAnimator.INFINITE);
@@ -53,17 +53,19 @@ final class PhoneView extends View {
         float left = w * .22f, right = w * .86f, top = h * .04f, bottom = h * .96f;
         // body
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFF121815);
+        paint.setColor(Ui.night ? 0xFF111315 : 0xFF1E2220);
         r.set(left, top, right, bottom);
         canvas.drawRoundRect(r, 18 * d, 18 * d, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.5f * d);
-        paint.setColor(0xFF3A4C43);
+        paint.setColor(Ui.alpha(Ui.accent, 0x88));
         canvas.drawRoundRect(r, 18 * d, 18 * d, paint);
-        // screen
+        // screen (Dynamic Color gradient)
         paint.setStyle(Paint.Style.FILL);
         r.set(left + 5 * d, top + 5 * d, right - 5 * d, bottom - 5 * d);
-        paint.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0xFF1E8F6B, 0xFF106048, Shader.TileMode.CLAMP));
+        int topCol = Ui.night ? Ui.primaryContainer : Ui.accent;
+        int botCol = Ui.night ? Ui.bg : Ui.onPrimaryContainer;
+        paint.setShader(new LinearGradient(0, r.top, 0, r.bottom, topCol, botCol, Shader.TileMode.CLAMP));
         canvas.drawRoundRect(r, 14 * d, 14 * d, paint);
         paint.setShader(null);
         // app tiles
@@ -72,7 +74,7 @@ final class PhoneView extends View {
             float x = r.left + 4 * d + (i % 3) * cell + 3.5f * d, y = y0 + (i / 3) * cell;
             if (y + tile > r.bottom - 6 * d) break;
             paint.setColor(TILES[i]);
-            paint.setAlpha(listening ? 255 : 170);
+            paint.setAlpha(listening ? 245 : 165);
             canvas.drawRoundRect(x, y, x + tile, y + tile, 8 * d, 8 * d, paint);
         }
         paint.setAlpha(255);
@@ -80,11 +82,11 @@ final class PhoneView extends View {
         float ky0 = h * .20f, ky1 = h * .36f, kx = left - 1 * d;
         if (listening) {
             float rad = (26 + 14 * pulse) * d;
-            paint.setShader(new RadialGradient(kx, (ky0 + ky1) / 2, rad, 0x883BD99A, 0x003BD99A, Shader.TileMode.CLAMP));
+            paint.setShader(new RadialGradient(kx, (ky0 + ky1) / 2, rad, Ui.alpha(Ui.accent, 0x99), Ui.alpha(Ui.accent, 0x00), Shader.TileMode.CLAMP));
             canvas.drawCircle(kx, (ky0 + ky1) / 2, rad, paint);
             paint.setShader(null);
         }
-        paint.setColor(listening ? 0xFF3BD99A : 0xFF5A6A62);
+        paint.setColor(listening ? Ui.accent : Ui.muted);
         canvas.drawRoundRect(kx - 3 * d, ky0, kx + 2 * d, ky1, 2.5f * d, 2.5f * d, paint);
     }
 }

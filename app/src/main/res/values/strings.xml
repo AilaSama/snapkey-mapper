@@ -210,6 +210,15 @@
     <string name="fail_other">Something went wrong (%1$s)</string>
     <string name="fail_no_flash">This phone has no flashlight</string>
     <string name="fail_dnd">Silent needs Do Not Disturb access: tap to give it</string>
+    <string name="fail_gemini_missing">Google / Gemini app not installed or disabled</string>
+    <string name="fail_shizuku_off">Shizuku is not running: start Shizuku first</string>
+    <string name="fail_shizuku_perm">Shizuku permission needed: tap the Shizuku chip on home</string>
+    <string name="shizuku_ready">Shizuku ready</string>
+    <string name="shizuku_grant">Authorize Shizuku</string>
+    <string name="shizuku_off">Shizuku not running</string>
+    <string name="shizuku_start_first">Start Shizuku, then come back and authorize</string>
+    <string name="shizuku_ready_toast">Shizuku is connected and authorized</string>
+    <string name="menu_gemini_diag">Gemini diagnostics</string>
     <string name="share_title">Share a shortcut</string>
     <string name="share_help">Copy what this press does as a short text for a message or a comment, or paste one you received.</string>
     <string name="share_copy">Copy this shortcut</string>

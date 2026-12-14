@@ -848,6 +848,30 @@
       "logo": "lucide:sparkles",
       "recipes": [
         {
+          "id": "assistant-gemini-219",
+          "title": "Gemini overlay · Circle to Ask (219)",
+          "desc": "Sends system KEYCODE_ASSIST (219) via Shizuku to summon the native Gemini floating overlay with Circle to Ask (verified on ColorOS 17 / Android 17).",
+          "link": "snapkey:gemini",
+          "vars": [],
+          "note": "Requires Shizuku running & authorized, and Google (Gemini) set as the default digital assistant.",
+          "source": "https://developer.android.com/reference/android/view/KeyEvent#KEYCODE_ASSIST",
+          "confidence": "documented",
+          "tested": "2026-12-14",
+          "level": "screen"
+        },
+        {
+          "id": "assistant-gemini-219-long",
+          "title": "Gemini overlay · Voice input (long 219)",
+          "desc": "Sends system long-press KEYCODE_ASSIST (--longpress 219) via Shizuku to launch the native Gemini voice listening overlay (verified on ColorOS 17 / Android 17).",
+          "link": "snapkey:gemini-voice",
+          "vars": [],
+          "note": "Requires Shizuku running & authorized, and Google (Gemini) set as the default digital assistant.",
+          "source": "https://developer.android.com/reference/android/view/KeyEvent#KEYCODE_ASSIST",
+          "confidence": "documented",
+          "tested": "2026-12-14",
+          "level": "screen"
+        },
+        {
           "id": "assistant-open",
           "title": "Open the voice assistant",
           "desc": "Starts the default assistant of the phone, like the system gesture does.",

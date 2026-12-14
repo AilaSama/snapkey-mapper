@@ -86,7 +86,7 @@ public class LibraryActivity extends Activity {
     /** One app: logo, name and count; a tap unfolds its recipes (they are all unfolded while searching). */
     private LinearLayout group(Recipes.App app, List<Recipes.Recipe> recipes, boolean searching) {
         LinearLayout card = Ui.card(this);
-        card.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
 
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);

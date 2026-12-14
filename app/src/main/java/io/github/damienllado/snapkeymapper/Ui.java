@@ -9,6 +9,7 @@ import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -16,31 +17,90 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Look of the app: the same palette, rounded cards and display font as the website. */
+/** Material Design 3 (Material You) design system: Dynamic Color tokens, tonal surfaces, pill buttons and segmented controls. */
 final class Ui {
     static boolean night;
-    static int bg, card, ink, muted, line, accent, accentInk, soft;
+    // Material 3 color roles (mapped to system Dynamic Color on Android 12+, with M3 tonal fallback on Android 11)
+    static int bg;                   // surface
+    static int card;                 // surfaceContainerLow
+    static int soft;                 // surfaceContainerHigh
+    static int ink;                  // onSurface
+    static int muted;                // onSurfaceVariant
+    static int line;                 // outlineVariant
+    static int accent;               // primary
+    static int accentInk;            // onPrimary
+    static int primaryContainer;     // primaryContainer
+    static int onPrimaryContainer;   // onPrimaryContainer
+    static int secondaryContainer;   // secondaryContainer
+    static int onSecondaryContainer; // onSecondaryContainer
     static Typeface display, mono;
 
     static void init(Context c) {
         night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        bg = night ? 0xFF090E0C : 0xFFF5F8F4;
-        card = night ? 0xFF111915 : 0xFFFFFFFF;
-        ink = night ? 0xFFE7F0EA : 0xFF0E1914;
-        muted = night ? 0xFF97A99F : 0xFF56665E;
-        line = night ? 0xFF212E28 : 0xFFDBE4DD;
-        accent = night ? 0xFF3BD99A : 0xFF0A8A63;
-        accentInk = night ? 0xFF04130C : 0xFFFFFFFF;
-        soft = night ? 0xFF18221D : 0xFFEDF2EE;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (night) {
+                bg = sys(c, android.R.color.system_neutral1_900);
+                card = blend(sys(c, android.R.color.system_neutral1_900), sys(c, android.R.color.system_neutral1_800), 0.55f);
+                soft = sys(c, android.R.color.system_neutral2_800);
+                ink = sys(c, android.R.color.system_neutral1_100);
+                muted = sys(c, android.R.color.system_neutral2_200);
+                line = sys(c, android.R.color.system_neutral2_700);
+                accent = sys(c, android.R.color.system_accent1_200);
+                accentInk = sys(c, android.R.color.system_accent1_800);
+                primaryContainer = sys(c, android.R.color.system_accent1_700);
+                onPrimaryContainer = sys(c, android.R.color.system_accent1_100);
+                secondaryContainer = sys(c, android.R.color.system_accent2_700);
+                onSecondaryContainer = sys(c, android.R.color.system_accent2_100);
+            } else {
+                bg = sys(c, android.R.color.system_neutral1_10);
+                card = sys(c, android.R.color.system_neutral1_0);
+                soft = sys(c, android.R.color.system_neutral2_100);
+                ink = sys(c, android.R.color.system_neutral1_900);
+                muted = sys(c, android.R.color.system_neutral2_700);
+                line = sys(c, android.R.color.system_neutral2_200);
+                accent = sys(c, android.R.color.system_accent1_600);
+                accentInk = sys(c, android.R.color.system_neutral1_0);
+                primaryContainer = sys(c, android.R.color.system_accent1_100);
+                onPrimaryContainer = sys(c, android.R.color.system_accent1_900);
+                secondaryContainer = sys(c, android.R.color.system_accent2_100);
+                onSecondaryContainer = sys(c, android.R.color.system_accent2_900);
+            }
+        } else {
+            // Material 3 tonal fallback palette (Android 11)
+            bg = night ? 0xFF111412 : 0xFFF7FAF7;
+            card = night ? 0xFF191D1A : 0xFFFFFFFF;
+            soft = night ? 0xFF232925 : 0xFFEAEEEA;
+            ink = night ? 0xFFE1E3DF : 0xFF191C1A;
+            muted = night ? 0xFFC0C9C1 : 0xFF414942;
+            line = night ? 0xFF414942 : 0xFFC0C9C1;
+            accent = night ? 0xFF7FD9B0 : 0xFF006C4C;
+            accentInk = night ? 0xFF003826 : 0xFFFFFFFF;
+            primaryContainer = night ? 0xFF005138 : 0xFF9BF5CB;
+            onPrimaryContainer = night ? 0xFF9BF5CB : 0xFF002115;
+            secondaryContainer = night ? 0xFF354B40 : 0xFFCFE9D9;
+            onSecondaryContainer = night ? 0xFFCFE9D9 : 0xFF0B1F16;
+        }
         display = new Typeface.Builder(c.getAssets(), "bricolage.ttf").setFontVariationSettings("'wght' 700").build();
         mono = Typeface.MONOSPACE;
     }
+
+    private static int sys(Context c, int res) { return c.getColor(res); }
+
+    private static int blend(int a, int b, float ratio) {
+        float inv = 1f - ratio;
+        int r = (int) (((a >> 16) & 0xFF) * inv + ((b >> 16) & 0xFF) * ratio);
+        int g = (int) (((a >> 8) & 0xFF) * inv + ((b >> 8) & 0xFF) * ratio);
+        int bl = (int) ((a & 0xFF) * inv + (b & 0xFF) * ratio);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    static int alpha(int color, int a) { return (color & 0x00FFFFFF) | ((a & 0xFF) << 24); }
 
     static int dp(Context c, float v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
@@ -55,28 +115,29 @@ final class Ui {
     }
 
     static void ripple(View v, GradientDrawable bgShape) {
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), bgShape, null));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(alpha(accent, 0x26)), bgShape, null));
     }
 
+    /** Material 3 Filled Tonal Card (Extra Large 28dp shape, flat surfaceContainerLow). */
     static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(c, 18);
+        int p = dp(c, 20);
         l.setPadding(p, p, p, p);
-        l.setBackground(shape(c, card, 24, line));
-        l.setElevation(dp(c, 2));
+        l.setBackground(shape(c, card, 28, night ? alpha(line, 0x55) : alpha(line, 0x77)));
         return l;
     }
 
     static TextView title(Context c, String t) {
-        TextView v = text(c, t, 20, ink);
+        TextView v = text(c, t, 19, ink);
         v.setTypeface(display);
+        v.setLetterSpacing(-0.01f);
         return v;
     }
 
     static TextView body(Context c, String t) {
         TextView v = text(c, t, 14, muted);
-        v.setLineSpacing(0, 1.15f);
+        v.setLineSpacing(0, 1.25f);
         return v;
     }
 
@@ -88,17 +149,43 @@ final class Ui {
         return v;
     }
 
+    /** Material 3 Pill Button: Filled (primary) when filled=true, Filled Tonal (secondaryContainer) when filled=false. */
     static TextView button(Context c, String t, boolean filled, View.OnClickListener l) {
-        TextView b = text(c, t, 15, filled ? accentInk : ink);
+        TextView b = text(c, t, 14.5f, filled ? accentInk : onSecondaryContainer);
         b.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(c, 48));
-        b.setPadding(dp(c, 18), 0, dp(c, 18), 0);
-        ripple(b, shape(c, filled ? accent : 0, 16, filled ? 0 : line));
+        b.setMinHeight(dp(c, 50));
+        b.setPadding(dp(c, 22), 0, dp(c, 22), 0);
+        ripple(b, shape(c, filled ? accent : secondaryContainer, 25, 0));
         b.setOnClickListener(l);
         return b;
     }
 
+    /** Material 3 Outlined Pill Button for secondary/utility actions (Test, Clear). */
+    static TextView outlinedButton(Context c, String t, View.OnClickListener l) {
+        TextView b = text(c, t, 14, accent);
+        b.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(dp(c, 46));
+        b.setPadding(dp(c, 18), 0, dp(c, 18), 0);
+        ripple(b, shape(c, 0, 23, line));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /** Material 3 Assist / Status Pill Chip. */
+    static TextView chip(Context c, String t, int fill, int textColor, View.OnClickListener l) {
+        TextView v = text(c, t, 12.5f, textColor);
+        v.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setMinHeight(dp(c, 34));
+        v.setPadding(dp(c, 14), dp(c, 6), dp(c, 14), dp(c, 6));
+        ripple(v, shape(c, fill, 17, 0));
+        if (l != null) v.setOnClickListener(l);
+        return v;
+    }
+
+    /** Material 3 Filled Tonal Input Field. */
     static EditText field(Context c, String value, String hint) {
         EditText e = new EditText(c);
         e.setText(value);
@@ -107,8 +194,8 @@ final class Ui {
         e.setTextColor(ink);
         e.setHintTextColor(muted);
         e.setTypeface(mono);
-        e.setBackground(shape(c, soft, 14, line));
-        e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+        e.setBackground(shape(c, soft, 24, 0));
+        e.setPadding(dp(c, 18), dp(c, 14), dp(c, 18), dp(c, 14));
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         return e;
     }
@@ -128,7 +215,7 @@ final class Ui {
         icon.setColorFilter(muted);
         icon.setPadding(dp(c, 7), dp(c, 7), dp(c, 7), dp(c, 7));
         icon.setContentDescription(c.getString(R.string.perm_copy));
-        ripple(icon, shape(c, 0, 10, 0));
+        ripple(icon, shape(c, 0, 18, 0));
         icon.setOnClickListener(v -> {
             String t = text.get();
             if (t == null) return;
@@ -146,7 +233,7 @@ final class Ui {
         return lp;
     }
 
-    /** Full-screen vertical page that keeps its content out of the system bars (Android 15 draws under them). */
+    /** Full-screen vertical page that keeps its content out of the system bars (Android 15+ edge-to-edge). */
     static LinearLayout page(Activity a) {
         init(a);
         a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));
@@ -198,7 +285,6 @@ final class Ui {
     static ImageView logo(Context c, Recipes.App app, int sizeDp) {
         ImageView v = new ImageView(c);
         v.setContentDescription(app.name);
-        // the real icon of this phone first; the bundled logo only when the app is not installed
         android.graphics.drawable.Drawable real = app.icon(c);
         if (real != null) {
             v.setImageDrawable(real);
@@ -208,8 +294,8 @@ final class Ui {
         if (id != 0) v.setImageResource(id);
         int pad = dp(c, sizeDp * 0.22f);
         v.setPadding(pad, pad, pad, pad);
-        // system functions sit on a green tint, brand logos on a light tile so dark logos stay readable at night
-        v.setBackground(shape(c, app.system ? (night ? 0x2A3BD99A : 0x1A0A8A63) : (night ? 0xFFF0F4F1 : 0xFFFFFFFF), sizeDp * 0.3f, app.system ? 0 : line));
+        v.setBackground(shape(c, app.system ? primaryContainer : soft, sizeDp * 0.34f, 0));
+        if (app.system) v.setColorFilter(onPrimaryContainer);
         return v;
     }
 
@@ -233,22 +319,25 @@ final class Ui {
         return v;
     }
 
-    /** Pill-shaped choice between a few options. */
+    /** Material 3 Pill Segmented Button with tonal active indicator and checkmark. */
     static final class Segmented extends LinearLayout {
         interface Choice { void picked(int index); }
         private final TextView[] items;
+        private final String[] labels;
 
         Segmented(Context c, String[] labels, int selected, Choice onPick) {
             super(c);
-            setBackground(shape(c, soft, 16, line));
+            this.labels = labels;
+            setBackground(shape(c, soft, 24, line));
             int pad = dp(c, 4);
             setPadding(pad, pad, pad, pad);
             items = new TextView[labels.length];
             for (int i = 0; i < labels.length; i++) {
                 final int index = i;
-                TextView t = text(c, labels[i], 14, ink);
+                TextView t = text(c, labels[i], 13.5f, ink);
                 t.setGravity(Gravity.CENTER);
                 t.setMinHeight(dp(c, 42));
+                t.setSingleLine();
                 t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
                 t.setOnClickListener(v -> { select(index); onPick.picked(index); });
                 addView(t, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -259,8 +348,10 @@ final class Ui {
 
         void select(int index) {
             for (int i = 0; i < items.length; i++) {
-                items[i].setBackground(i == index ? shape(getContext(), accent, 12, 0) : null);
-                items[i].setTextColor(i == index ? accentInk : ink);
+                boolean on = i == index;
+                items[i].setText(on ? "✓ " + labels[i] : labels[i]);
+                items[i].setBackground(on ? shape(getContext(), secondaryContainer, 20, 0) : null);
+                items[i].setTextColor(on ? onSecondaryContainer : muted);
             }
         }
     }

@@ -5,6 +5,7 @@ SnapKey Mapper itself is MIT (see `LICENSE`). It includes or builds with the fol
 | Component | Used for | Licence | Source |
 |---|---|---|---|
 | libadb-android 3.1.1 (full edition only) | talks to the phone's own wireless debugging | GPL-3.0-or-later **or** Apache-2.0; used here under Apache-2.0 | https://github.com/MuntashirAkon/libadb-android |
+| Shizuku API & Provider 13.1.5 | sends system-level KEYCODE_ASSIST (219 / --longpress 219) without root | MIT | https://github.com/RikkaApps/Shizuku-API |
 | Conscrypt 2.7.0 (full edition only) | TLS 1.3 for that connection | Apache-2.0 | https://github.com/google/conscrypt |
 | sun-security-android 1.1 (full edition only) | certificate generation for pairing | GPL-2.0 with Classpath exception | https://github.com/MuntashirAkon/sun-security-android |
 | Simple Icons 16.35.0 | brand logos in the recipe library (drawn from the vector paths, built by `tools/logos.py`) | CC0-1.0 | https://github.com/simple-icons/simple-icons |

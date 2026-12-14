@@ -36,8 +36,8 @@ final class Prefs {
             this.value = value;
         }
 
-        /** Built-in actions open nothing, so another step can follow; an app or a link ends the series. */
-        boolean builtIn() { return !app && value.startsWith(Actions.SCHEME); }
+        /** Built-in actions that open nothing allow another step to follow; an app, link, or UI action (like Gemini overlay) ends the series. */
+        boolean builtIn() { return !app && value.startsWith(Actions.SCHEME) && !Actions.opensUi(value); }
 
         /** The app name, or the library title of the link; the link itself when it is not from the library. */
         String label(Context c) {
@@ -196,10 +196,38 @@ final class Prefs {
     /** Opens a link: "intent:" links describe a full Android intent (set a timer, open the camera...), "snapkey:" links are built-in actions; anything else is opened as a link. */
     static void open(Context c, String link) {
         if (link.startsWith(Actions.SCHEME)) {
-            Actions.run(c, link); // flashlight, ring mode, music: nothing to open
+            Actions.run(c, link); // flashlight, ring mode, music, Gemini overlay...
             return;
         }
-        c.startActivity(intent(c, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Intent i = intent(c, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            if (!startResolvedActivity(c, i)) throw e;
+        }
+    }
+
+    /** Fallback when an implicit intent with a target package fails default-only resolution (e.g. VOICE_COMMAND on ColorOS 17 / Android 15+). */
+    static boolean startResolvedActivity(Context c, Intent base) {
+        if (base.getComponent() != null) return false;
+        PackageManager pm = c.getPackageManager();
+        for (int flags : new int[]{0, PackageManager.MATCH_ALL}) {
+            List<android.content.pm.ResolveInfo> matches = pm.queryIntentActivities(base, flags);
+            if (matches == null) continue;
+            for (android.content.pm.ResolveInfo ri : matches) {
+                if (ri.activityInfo == null || !ri.activityInfo.exported) continue;
+                Intent explicit = new Intent(base);
+                explicit.setClassName(ri.activityInfo.packageName, ri.activityInfo.name);
+                explicit.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    c.startActivity(explicit);
+                    return true;
+                } catch (RuntimeException ignored) {
+                    // try next exported match
+                }
+            }
+        }
+        return false;
     }
 
     /** The intent a link stands for, without the flags and selector a pasted link could carry (URI permission grants, task flags). */

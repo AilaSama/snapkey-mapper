@@ -14,7 +14,7 @@ import java.io.InputStreamReader;
 
 /** Text a stuck user pastes in a GitHub issue: phone, system, state of each setup step. Never the link or app chosen. */
 final class Diagnostic {
-    private static final String NEW_ISSUE = "https://github.com/Damien-llado/snapkey-mapper/issues/new";
+    private static final String NEW_ISSUE = "https://github.com/AilaSama/snapkey-mapper/issues/new";
     /** Longest encoded body kept in the link: GitHub refuses very long addresses. */
     private static final int MAX_BODY = 6000;
 
@@ -23,6 +23,82 @@ final class Diagnostic {
     static void copy(Context c) {
         c.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("SnapKey Mapper", text(c)));
         Toast.makeText(c, c.getString(R.string.diag_copied), Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * Probes Google App voice activities, runs snapkey:gemini, and captures filtered ColorOS/Android logcat lines
+     * (including recent Tasker launches if triggered right before) so we can pinpoint why ColorOS/Google stayed silent.
+     */
+    static void geminiProbe(android.app.Activity a) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(device(a)).append('\n');
+        android.content.pm.PackageManager pm = a.getPackageManager();
+        for (String act : new String[]{Intent.ACTION_VOICE_COMMAND, "android.intent.action.VOICE_ASSIST", Intent.ACTION_ASSIST}) {
+            sb.append("\n[Query ").append(act).append(" @ Google]\n");
+            Intent q = new Intent(act).setPackage("com.google.android.googlequicksearchbox");
+            java.util.List<android.content.pm.ResolveInfo> list = pm.queryIntentActivities(q, android.content.pm.PackageManager.MATCH_ALL);
+            if (list == null || list.isEmpty()) {
+                sb.append("  (none)\n");
+            } else {
+                for (android.content.pm.ResolveInfo ri : list) {
+                    if (ri.activityInfo == null) continue;
+                    sb.append("  ").append(ri.activityInfo.name)
+                            .append(" exported=").append(ri.activityInfo.exported)
+                            .append(" enabled=").append(ri.activityInfo.enabled)
+                            .append(" perm=").append(ri.activityInfo.permission)
+                            .append('\n');
+                }
+            }
+        }
+        sb.append("\n[Direct launch test]\n");
+        try {
+            Actions.run(a, Actions.GEMINI);
+            sb.append("  Actions.run(snapkey:gemini) returned normally (no exception)\n");
+        } catch (RuntimeException e) {
+            sb.append("  EXCEPTION: ").append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append('\n');
+        }
+        new Thread(() -> {
+            try { Thread.sleep(800); } catch (InterruptedException ignore) {}
+            sb.append("\n[Recent logcat (Google/ColorOS/Tasker/ATM)]\n");
+            java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+                    "VOICE_COMMAND|VOICE_ASSIST|ACTION_ASSIST|googlequicksearchbox|apps\\.bard|HandsFree|OplusAppStartup|AppQuickStart|ActivityTaskManager|START u0|Robin|OpaActivity|snapkeymapper|taskerm",
+                    java.util.regex.Pattern.CASE_INSENSITIVE);
+            java.util.List<String> matched = new java.util.ArrayList<>();
+            try {
+                Process proc = new ProcessBuilder("logcat", "-d", "-t", "600", "-v", "time", "-b", "main,system,events")
+                        .redirectErrorStream(true).start();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
+                    String line;
+                    while ((line = r.readLine()) != null) {
+                        if (p.matcher(line).find()) {
+                            matched.add(line);
+                            if (matched.size() > 70) matched.remove(0);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                matched.add("logcat error: " + e.getMessage());
+            }
+            if (matched.isEmpty()) sb.append("  (no matching lines — check READ_LOGS permission)\n");
+            for (String m : matched) sb.append(m).append('\n');
+            String out = sb.toString();
+            a.runOnUiThread(() -> {
+                a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Gemini Probe", out));
+                Toast.makeText(a, "已复制 Gemini 诊断日志到剪贴板", Toast.LENGTH_LONG).show();
+                android.widget.ScrollView sv = new android.widget.ScrollView(a);
+                android.widget.TextView tv = Ui.text(a, out, 10, Ui.ink);
+                tv.setTypeface(Ui.mono);
+                tv.setTextIsSelectable(true);
+                int pad = Ui.dp(a, 14);
+                tv.setPadding(pad, pad, pad, pad);
+                sv.addView(tv);
+                new android.app.AlertDialog.Builder(a)
+                        .setTitle("Gemini 唤醒诊断（已自动复制）")
+                        .setView(sv)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+            });
+        }, "gemini-probe").start();
     }
 
     static String text(Context c) {

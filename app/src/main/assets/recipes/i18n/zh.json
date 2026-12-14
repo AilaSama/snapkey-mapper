@@ -330,7 +330,17 @@
     }
    }
   },
-  "assistant-open": {
+  "assistant-gemini-219": {
+  "title": "Gemini 浮窗 · 即圈即问 (219)",
+  "desc": "通过 Shizuku 发送系统级 KEYCODE_ASSIST (219)，直接唤起原生 Gemini 底部悬浮窗与即圈即问（适配 ColorOS 17 / Android 17）。",
+  "note": "需先启动并授权 Shizuku，且系统默认数字助理已设为 Google（Gemini）。"
+ },
+ "assistant-gemini-219-long": {
+  "title": "Gemini 浮窗 · 语音输入 (长按 219)",
+  "desc": "通过 Shizuku 发送系统级长按 KEYCODE_ASSIST (--longpress 219)，直接唤起原生 Gemini 语音对话悬浮窗（适配 ColorOS 17 / Android 17）。",
+  "note": "需先启动并授权 Shizuku，且系统默认数字助理已设为 Google（Gemini）。"
+ },
+ "assistant-open": {
    "title": "打开语音助手",
    "desc": "启动手机的默认助手，效果和系统手势一样。"
   },
