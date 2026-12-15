@@ -37,6 +37,7 @@ public class ListenService extends Service {
     private volatile String cachedPattern = "";
     private String pkgName;
     private SharedPreferences settings;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (sp, key) -> {
         if (!"pattern".equals(key)) return;
         String next = Prefs.pattern(this);
@@ -46,7 +47,6 @@ public class ListenService extends Service {
             if (!stopRequested && running) handler.post(this::startReader);
         }
     };
-    private final Handler handler = new Handler(Looper.getMainLooper());
     private static final String[] SERIES = {"", "single", "double", "triple"};
     private volatile int count; // short presses in the current series
     private final Runnable pending = () -> {
