@@ -37,11 +37,11 @@ public class ShareTest {
     @Test
     public void everyLibraryRecipeCanBeLinkedAndRun() throws Exception {
         String recipes = new String(Files.readAllBytes(Paths.get("src/main/assets/recipes/recipes.json")), StandardCharsets.UTF_8);
-        java.util.regex.Matcher id = Pattern.compile("\\{\\s*\"id\": \"([^\"]+)\",\\s*\"title\"").matcher(recipes);
+        java.util.regex.Matcher id = Pattern.compile("\\{\\s*\"id\":\\s*\"([^\"]+)\",\\s*\"title\"").matcher(recipes);
         int n = 0;
         for (; id.find(); n++) assertEquals(id.group(1), id.group(1), Share.linkRecipe("snapkeymapper://add?v=1&r=" + id.group(1)));
         assertTrue(n > 100);
-        java.util.regex.Matcher link = Pattern.compile("\"link\": \"(snapkey:[^\"]+)\"").matcher(recipes);
+        java.util.regex.Matcher link = Pattern.compile("\"link\":\\s*\"(snapkey:[^\"]+)\"").matcher(recipes);
         while (link.find()) assertTrue(link.group(1), Actions.known(link.group(1).replaceAll("\\[[A-Z_]+]", "60")));
     }
 
