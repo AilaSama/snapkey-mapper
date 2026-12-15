@@ -74,8 +74,77 @@ public class ActionsTest {
         assertTrue(script.contains("--uid=1000 -e \"$FILTER_EXPR\""));
         assertTrue(script.contains("sh -c 'echo $$ > /data/local/tmp/skm_logcat.pid; exec \"$@\" 2>/dev/null'"));
         assertTrue(script.contains("timer_active=0"));
-        // Guard against mksh nested double-quote expansion pitfalls
+        // Guard against mksh nested double-quote expansion and extended-glob *( pitfalls
         assertFalse(script.contains("\"${uid#\""));
         assertFalse(script.contains("\"${rel_ms#\""));
+        assertFalse(script.contains("${hdr##*(}"));
+    }
+
+    @Test
+    public void shizukuDaemonRunsCleanlyUnderRealMksh() throws Exception {
+        java.io.File mksh = new java.io.File("/bin/mksh");
+        if (!mksh.exists()) mksh = new java.io.File("/usr/bin/mksh");
+        if (!mksh.exists()) return; // skipped on Windows dev hosts without mksh; always enforced in Linux CI
+
+        java.nio.file.Path tmp = java.nio.file.Files.createTempDirectory("skm-mksh-test");
+        String dir = tmp.toAbsolutePath().toString();
+        String fullScript = ShizukuHelper.buildDaemonScript();
+        java.nio.file.Path daemonFile = tmp.resolve("skm_daemon.sh");
+        java.nio.file.Files.write(daemonFile, fullScript.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        // 1. Strict syntax check of the exact production script under real mksh
+        Process syntax = new ProcessBuilder(mksh.getPath(), "-n", daemonFile.toString()).redirectErrorStream(true).start();
+        String syntaxOut = new String(syntax.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("mksh -n failed: " + syntaxOut, 0, syntax.waitFor());
+
+        // 2. End-to-end simulation of ACTION_UP (single, dedup, double, long, spoofed uid) + ColorOS single-line pattern
+        String funcsOnly = fullScript
+                .substring(0, fullScript.indexOf("\nTIER=2\n"))
+                .replace("exec </dev/null >/dev/null 2>&1\n", "")
+                .replace("/data/local/tmp", dir);
+        java.nio.file.Path fired = tmp.resolve("fired.log");
+        java.nio.file.Path cfg = tmp.resolve("skm_config.sh");
+        String cfg1 = "PAT='KEYCODE_ACTION_BUTTON_CLICK'\n" +
+                "FILTER_EXPR='KEYCODE_ACTION_BUTTON_CLICK'\n" +
+                "HAS_single=1\nCMD_single=" + ShizukuHelper.shQuote("echo SINGLE >> " + fired) + "\n" +
+                "HAS_double=1\nCMD_double=" + ShizukuHelper.shQuote("echo DOUBLE >> " + fired) + "\n" +
+                "HAS_triple=0\nCMD_triple=''\n" +
+                "HAS_long=1\nCMD_long=" + ShizukuHelper.shQuote("echo LONG >> " + fired) + "\n";
+        java.nio.file.Files.write(cfg, cfg1.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        String driver = funcsOnly + "\n. " + ShizukuHelper.shQuote(cfg.toString()) + "\n" +
+                "{\n" +
+                "  echo 'I/InputDispatcher(10470: 9999): notifyKey - eventTime=213479100000000, action=ACTION_UP, keyCode=KEYCODE_ACTION_BUTTON_CLICK, downTime=213479000000000'\n" +
+                "  echo 'I/InputDispatcher( 1000: 1980): notifyKey - eventTime=213479508551000, action=ACTION_UP, keyCode=KEYCODE_ACTION_BUTTON_CLICK, downTime=213479400000000'\n" +
+                "  echo 'I/InputDispatcher( 1000: 1980): notifyKey - eventTime=213479508551000, action=ACTION_UP, keyCode=KEYCODE_ACTION_BUTTON_CLICK, downTime=213479400000000'\n" +
+                "  sleep 0.9\n" +
+                "  echo 'I/InputDispatcher( 1000: 1980): notifyKey - eventTime=213481100000000, action=ACTION_UP, keyCode=KEYCODE_ACTION_BUTTON_CLICK, downTime=213481000000000'\n" +
+                "  echo 'I/InputDispatcher( 1000: 1980): notifyKey - eventTime=213481350000000, action=ACTION_UP, keyCode=KEYCODE_ACTION_BUTTON_CLICK, downTime=213481250000000'\n" +
+                "  sleep 0.2\n" +
+                "  echo 'I/InputDispatcher( 1000: 1980): notifyKey - eventTime=213485700000000, action=ACTION_UP, keyCode=KEYCODE_ACTION_BUTTON_CLICK, downTime=213485000000000'\n" +
+                "  sleep 0.2\n" +
+                "} | process_stream\n" +
+                "sleep 0.3\n";
+        Process sim = new ProcessBuilder(mksh.getPath(), "-c", driver).redirectErrorStream(true).start();
+        String simOut = new String(sim.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("mksh simulation failed: " + simOut, 0, sim.waitFor());
+        java.util.List<String> events = java.nio.file.Files.readAllLines(fired, java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(java.util.Arrays.asList("SINGLE", "DOUBLE", "LONG"), events);
+
+        // 3. Direct ColorOS single-line pattern (PowerKey:onLongPress with uid "system")
+        java.nio.file.Files.deleteIfExists(fired);
+        String cfg2 = "PAT='PowerKey:onLongPress'\n" +
+                "FILTER_EXPR='PowerKey:onLongPress'\n" +
+                "HAS_single=0\nCMD_single=''\nHAS_double=0\nCMD_double=''\nHAS_triple=0\nCMD_triple=''\n" +
+                "HAS_long=1\nCMD_long=" + ShizukuHelper.shQuote("echo COLOROS_LONG >> " + fired) + "\n";
+        java.nio.file.Files.write(cfg, cfg2.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String driver2 = funcsOnly + "\n. " + ShizukuHelper.shQuote(cfg.toString()) + "\n" +
+                "echo 'D/KEYLOG_SinglePowerKeyMonitor(system: 1980): PowerKey:onLongPress' | process_stream\n" +
+                "sleep 0.3\n";
+        Process sim2 = new ProcessBuilder(mksh.getPath(), "-c", driver2).redirectErrorStream(true).start();
+        String sim2Out = new String(sim2.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("mksh direct simulation failed: " + sim2Out, 0, sim2.waitFor());
+        java.util.List<String> events2 = java.nio.file.Files.readAllLines(fired, java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(java.util.Collections.singletonList("COLOROS_LONG"), events2);
     }
 }

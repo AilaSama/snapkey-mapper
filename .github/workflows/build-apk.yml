@@ -37,6 +37,9 @@ jobs:
             echo "SIGNED_RELEASE=false" >> "$GITHUB_ENV"
           fi
 
+      - name: Install mksh (Android shell) for daemon script tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mksh
+
       - name: Run unit tests & build APKs
         env:
           SNAPKEY_KEY_PASSWORD: ${{ secrets.SNAPKEY_KEY_PASSWORD }}

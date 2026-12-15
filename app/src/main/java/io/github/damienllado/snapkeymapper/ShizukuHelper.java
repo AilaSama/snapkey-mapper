@@ -249,7 +249,8 @@ final class ShizukuHelper {
      * and avoids mksh nested-quote/subshell-PID/32-bit-overflow pitfalls.
      */
     static String buildDaemonScript() {
-        return "trap '' HUP\n" +
+        return "export PATH=/system/bin:/system/xbin:/vendor/bin:$PATH\n" +
+                "trap '' HUP\n" +
                 "exec </dev/null >/dev/null 2>&1\n" +
                 "echo $$ > " + DAEMON_PID + "\n" +
                 "ensure_gemini() {\n" +
@@ -281,9 +282,81 @@ final class ShizukuHelper {
                 "}\n" +
                 "cancel_timer() {\n" +
                 "  if [ -f " + TIMER_PID + " ]; then\n" +
-                "    kill $(cat " + TIMER_PID + " 2>/dev/null) 2>/dev/null\n" +
+                "    tp=$(cat " + TIMER_PID + " 2>/dev/null)\n" +
+                "    [ -n \"$tp\" ] && kill \"$tp\" 2>/dev/null\n" +
                 "    rm -f " + TIMER_PID + "\n" +
                 "  fi\n" +
+                "}\n" +
+                "process_stream() {\n" +
+                "  LAST_REL=0; ALREADY_SEEN=0; LAST_DIRECT=0; COUNT=0\n" +
+                "  while IFS= read -r line; do\n" +
+                "    [ -z \"$PAT\" ] && continue\n" +
+                "    case \"$line\" in *\"$PAT\"*) ;; *) continue ;; esac\n" +
+                "    . " + CFG_PATH + " 2>/dev/null\n" +
+                "    hdr=${line%%'):'*}\n" +
+                "    uid=${hdr##*'('}\n" +
+                "    uid=${uid%%:*}\n" +
+                "    while [ \"${uid# }\" != \"$uid\" ]; do uid=${uid# }; done\n" +
+                "    while [ \"${uid% }\" != \"$uid\" ]; do uid=${uid% }; done\n" +
+                "    [ \"$uid\" = \"1000\" ] || [ \"$uid\" = \"system\" ] || continue\n" +
+                "    case \"$line\" in\n" +
+                "      *ACTION_UP*)\n" +
+                "        case \"$line\" in *eventTime=*downTime=*|*downTime=*eventTime=*) ;; *) continue ;; esac\n" +
+                "        tmp=${line#*eventTime=}; rel_ns=${tmp%%[!0-9]*}\n" +
+                "        tmp=${line#*downTime=};  prs_ns=${tmp%%[!0-9]*}\n" +
+                "        [ -n \"$rel_ns\" ] && [ -n \"$prs_ns\" ] || continue\n" +
+                "        rel_ms=${rel_ns%??????}; [ -z \"$rel_ms\" ] && rel_ms=0\n" +
+                "        prs_ms=${prs_ns%??????}; [ -z \"$prs_ms\" ] && prs_ms=0\n" +
+                "        while [ ${#rel_ms} -gt 8 ]; do rel_ms=${rel_ms#?}; done\n" +
+                "        while [ ${#prs_ms} -gt 8 ]; do prs_ms=${prs_ms#?}; done\n" +
+                "        while [ \"${rel_ms#0}\" != \"$rel_ms\" ]; do rel_ms=${rel_ms#0}; done\n" +
+                "        while [ \"${prs_ms#0}\" != \"$prs_ms\" ]; do prs_ms=${prs_ms#0}; done\n" +
+                "        [ -z \"$rel_ms\" ] && rel_ms=0\n" +
+                "        [ -z \"$prs_ms\" ] && prs_ms=0\n" +
+                "        [ \"$rel_ms\" = \"$ALREADY_SEEN\" ] && continue\n" +
+                "        ALREADY_SEEN=\"$rel_ms\"\n" +
+                "        prev=\"$LAST_REL\"; LAST_REL=\"$rel_ms\"\n" +
+                "        dur=$((rel_ms - prs_ms)); [ \"$dur\" -lt 0 ] && dur=$((dur + 100000000))\n" +
+                "        timer_active=0\n" +
+                "        [ -f " + TIMER_PID + " ] && timer_active=1\n" +
+                "        cancel_timer\n" +
+                "        if [ \"$dur\" -ge 500 ]; then\n" +
+                "          COUNT=0; fire_g long; continue\n" +
+                "        fi\n" +
+                "        [ \"$timer_active\" = \"0\" ] && COUNT=0\n" +
+                "        gap=$((prs_ms - prev)); [ \"$gap\" -lt 0 ] && gap=$((gap + 100000000))\n" +
+                "        if [ \"$COUNT\" -gt 0 ] && [ \"$gap\" -gt 600 ]; then\n" +
+                "          case \"$COUNT\" in 1) fire_g single ;; 2) fire_g double ;; *) fire_g triple ;; esac\n" +
+                "          COUNT=1\n" +
+                "        elif [ \"$COUNT\" -gt 0 ]; then\n" +
+                "          COUNT=$((COUNT + 1)); [ \"$COUNT\" -gt 3 ] && COUNT=3\n" +
+                "        else\n" +
+                "          COUNT=1\n" +
+                "        fi\n" +
+                "        longer=0\n" +
+                "        if [ \"$COUNT\" -eq 1 ] && { [ \"$HAS_double\" = \"1\" ] || [ \"$HAS_triple\" = \"1\" ]; }; then longer=1; fi\n" +
+                "        if [ \"$COUNT\" -eq 2 ] && [ \"$HAS_triple\" = \"1\" ]; then longer=1; fi\n" +
+                "        if [ \"$longer\" = \"1\" ]; then\n" +
+                "          n=\"$COUNT\"\n" +
+                "          (sleep 0.7; rm -f " + TIMER_PID + "; case \"$n\" in 1) fire_g single ;; 2) fire_g double ;; *) fire_g triple ;; esac) </dev/null >/dev/null 2>&1 &\n" +
+                "          echo $! > " + TIMER_PID + "\n" +
+                "        else\n" +
+                "          n=\"$COUNT\"; COUNT=0\n" +
+                "          case \"$n\" in 1) fire_g single ;; 2) fire_g double ;; *) fire_g triple ;; esac\n" +
+                "        fi\n" +
+                "        ;;\n" +
+                "      *)\n" +
+                "        case \"$PAT\" in KEYCODE_*) continue ;; esac\n" +
+                "        now=$(date +%s 2>/dev/null); [ -z \"$now\" ] && now=0\n" +
+                "        [ \"$now\" = \"$LAST_DIRECT\" ] && continue\n" +
+                "        LAST_DIRECT=\"$now\"\n" +
+                "        case \"$PAT\" in\n" +
+                "          *[Ll][Oo][Nn][Gg]*) [ \"$HAS_long\" = \"1\" ] && fire_g long || fire_g single ;;\n" +
+                "          *) [ \"$HAS_single\" = \"1\" ] && fire_g single || fire_g long ;;\n" +
+                "        esac\n" +
+                "        ;;\n" +
+                "    esac\n" +
+                "  done\n" +
                 "}\n" +
                 "TIER=2\n" +
                 "while true; do\n" +
@@ -299,78 +372,9 @@ final class ShizukuHelper {
                 "    else\n" +
                 "      sh -c 'echo $$ > " + LOGCAT_PID + "; exec \"$@\" 2>/dev/null' _ logcat -v brief -v uid -T 1 -b main,system,events\n" +
                 "    fi\n" +
-                "  } | (\n" +
-                "    LAST_REL=0; ALREADY_SEEN=0; LAST_DIRECT=0; COUNT=0\n" +
-                "    while IFS= read -r line; do\n" +
-                "      [ -z \"$PAT\" ] && continue\n" +
-                "      case \"$line\" in *\"$PAT\"*) ;; *) continue ;; esac\n" +
-                "      . " + CFG_PATH + " 2>/dev/null\n" +
-                "      hdr=\"${line%%):*}\"\n" +
-                "      uid=\"${hdr##*(}\"\n" +
-                "      uid=\"${uid%%:*}\"\n" +
-                "      while [ \"${uid# }\" != \"$uid\" ]; do uid=\"${uid# }\"; done\n" +
-                "      while [ \"${uid% }\" != \"$uid\" ]; do uid=\"${uid% }\"; done\n" +
-                "      [ \"$uid\" = \"1000\" ] || [ \"$uid\" = \"system\" ] || continue\n" +
-                "      case \"$line\" in\n" +
-                "        *ACTION_UP*)\n" +
-                "          case \"$line\" in *eventTime=*downTime=*|*downTime=*eventTime=*) ;; *) continue ;; esac\n" +
-                "          tmp=\"${line#*eventTime=}\"; rel_ns=\"${tmp%%[!0-9]*}\"\n" +
-                "          tmp=\"${line#*downTime=}\";  prs_ns=\"${tmp%%[!0-9]*}\"\n" +
-                "          [ -n \"$rel_ns\" ] && [ -n \"$prs_ns\" ] || continue\n" +
-                "          rel_ms=\"${rel_ns%??????}\"; [ -z \"$rel_ms\" ] && rel_ms=0\n" +
-                "          prs_ms=\"${prs_ns%??????}\"; [ -z \"$prs_ms\" ] && prs_ms=0\n" +
-                "          while [ ${#rel_ms} -gt 8 ]; do rel_ms=\"${rel_ms#?}\"; done\n" +
-                "          while [ ${#prs_ms} -gt 8 ]; do prs_ms=\"${prs_ms#?}\"; done\n" +
-                "          while [ \"${rel_ms#0}\" != \"$rel_ms\" ]; do rel_ms=\"${rel_ms#0}\"; done\n" +
-                "          while [ \"${prs_ms#0}\" != \"$prs_ms\" ]; do prs_ms=\"${prs_ms#0}\"; done\n" +
-                "          [ -z \"$rel_ms\" ] && rel_ms=0\n" +
-                "          [ -z \"$prs_ms\" ] && prs_ms=0\n" +
-                "          [ \"$rel_ms\" = \"$ALREADY_SEEN\" ] && continue\n" +
-                "          ALREADY_SEEN=\"$rel_ms\"\n" +
-                "          prev=\"$LAST_REL\"; LAST_REL=\"$rel_ms\"\n" +
-                "          dur=$((rel_ms - prs_ms)); [ \"$dur\" -lt 0 ] && dur=$((dur + 100000000))\n" +
-                "          timer_active=0\n" +
-                "          [ -f " + TIMER_PID + " ] && timer_active=1\n" +
-                "          cancel_timer\n" +
-                "          if [ \"$dur\" -ge 500 ]; then\n" +
-                "            COUNT=0; fire_g long; continue\n" +
-                "          fi\n" +
-                "          [ \"$timer_active\" = \"0\" ] && COUNT=0\n" +
-                "          gap=$((prs_ms - prev)); [ \"$gap\" -lt 0 ] && gap=$((gap + 100000000))\n" +
-                "          if [ \"$COUNT\" -gt 0 ] && [ \"$gap\" -gt 600 ]; then\n" +
-                "            case \"$COUNT\" in 1) fire_g single ;; 2) fire_g double ;; *) fire_g triple ;; esac\n" +
-                "            COUNT=1\n" +
-                "          elif [ \"$COUNT\" -gt 0 ]; then\n" +
-                "            COUNT=$((COUNT + 1)); [ \"$COUNT\" -gt 3 ] && COUNT=3\n" +
-                "          else\n" +
-                "            COUNT=1\n" +
-                "          fi\n" +
-                "          longer=0\n" +
-                "          if [ \"$COUNT\" -eq 1 ] && [ \"$HAS_double\" = \"1\" -o \"$HAS_triple\" = \"1\" ]; then longer=1; fi\n" +
-                "          if [ \"$COUNT\" -eq 2 ] && [ \"$HAS_triple\" = \"1\" ]; then longer=1; fi\n" +
-                "          if [ \"$longer\" = \"1\" ]; then\n" +
-                "            n=\"$COUNT\"\n" +
-                "            (sleep 0.7; rm -f " + TIMER_PID + "; case \"$n\" in 1) fire_g single ;; 2) fire_g double ;; *) fire_g triple ;; esac) </dev/null >/dev/null 2>&1 &\n" +
-                "            echo $! > " + TIMER_PID + "\n" +
-                "          else\n" +
-                "            n=\"$COUNT\"; COUNT=0\n" +
-                "            case \"$n\" in 1) fire_g single ;; 2) fire_g double ;; *) fire_g triple ;; esac\n" +
-                "          fi\n" +
-                "          ;;\n" +
-                "        *)\n" +
-                "          case \"$PAT\" in KEYCODE_*) continue ;; esac\n" +
-                "          now=$(date +%s 2>/dev/null); [ -z \"$now\" ] && now=0\n" +
-                "          [ \"$now\" = \"$LAST_DIRECT\" ] && continue\n" +
-                "          LAST_DIRECT=\"$now\"\n" +
-                "          case \"$PAT\" in\n" +
-                "            *[Ll][Oo][Nn][Gg]*) [ \"$HAS_long\" = \"1\" ] && fire_g long || fire_g single ;;\n" +
-                "            *) [ \"$HAS_single\" = \"1\" ] && fire_g single || fire_g long ;;\n" +
-                "          esac\n" +
-                "          ;;\n" +
-                "      esac\n" +
-                "    done\n" +
-                "  )\n" +
-                "  kill -9 $(cat " + LOGCAT_PID + " 2>/dev/null) 2>/dev/null\n" +
+                "  } | process_stream\n" +
+                "  lp=$(cat " + LOGCAT_PID + " 2>/dev/null)\n" +
+                "  [ -n \"$lp\" ] && kill -9 \"$lp\" 2>/dev/null\n" +
                 "  END_S=$(date +%s 2>/dev/null); [ -z \"$END_S\" ] && END_S=0\n" +
                 "  ELAPSED=$((END_S - START_S))\n" +
                 "  if [ \"$ELAPSED\" -lt 3 ] && [ \"$TIER\" -gt 0 ]; then TIER=$((TIER - 1)); fi\n" +
@@ -404,12 +408,16 @@ final class ShizukuHelper {
         lastSyncedPattern = pat;
         String daemonScript = buildDaemonScript();
         String launcher =
-                "for pid in $(cat " + TIMER_PID + " " + LOGCAT_PID + " " + DAEMON_PID + " 2>/dev/null); do kill -9 \"$pid\" 2>/dev/null; done; " +
-                "rm -f " + TIMER_PID + " " + LOGCAT_PID + " " + DAEMON_PID + " " + BOUND_TS + " 2>/dev/null; " +
-                "printf '%s' " + shQuote(cfg) + " > " + CFG_PATH + "; " +
-                "printf '%s' " + shQuote(daemonScript) + " > " + DAEMON_SH + "; " +
-                "if command -v setsid >/dev/null 2>&1; then setsid sh " + DAEMON_SH + " </dev/null >/dev/null 2>&1 & " +
-                "else nohup sh " + DAEMON_SH + " </dev/null >/dev/null 2>&1 & fi";
+                "for pid in $(cat " + TIMER_PID + " " + LOGCAT_PID + " " + DAEMON_PID + " 2>/dev/null); do kill -9 \"$pid\" 2>/dev/null; done\n" +
+                "rm -f " + TIMER_PID + " " + LOGCAT_PID + " " + DAEMON_PID + " " + BOUND_TS + " 2>/dev/null\n" +
+                "printf '%s' " + shQuote(cfg) + " > " + CFG_PATH + "\n" +
+                "printf '%s' " + shQuote(daemonScript) + " > " + DAEMON_SH + "\n" +
+                "if command -v setsid >/dev/null 2>&1; then\n" +
+                "  setsid sh " + DAEMON_SH + " </dev/null >/dev/null 2>&1 &\n" +
+                "else\n" +
+                "  nohup sh " + DAEMON_SH + " </dev/null >/dev/null 2>&1 &\n" +
+                "fi\n" +
+                "sleep 0.15\n";
         runDaemonCtrl(launcher);
         return true;
     }
