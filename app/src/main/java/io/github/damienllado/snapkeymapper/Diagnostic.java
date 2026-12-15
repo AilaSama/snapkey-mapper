@@ -59,6 +59,7 @@ final class Diagnostic {
         }
         new Thread(() -> {
             try { Thread.sleep(800); } catch (InterruptedException ignore) {}
+            sb.append("\n[Shizuku uid 2000 daemon]\n  ").append(ShizukuHelper.daemonStatus()).append('\n');
             sb.append("\n[Recent logcat (Google/ColorOS/Tasker/ATM)]\n");
             java.util.regex.Pattern p = java.util.regex.Pattern.compile(
                     "VOICE_COMMAND|VOICE_ASSIST|ACTION_ASSIST|googlequicksearchbox|apps\\.bard|HandsFree|OplusAppStartup|AppQuickStart|ActivityTaskManager|START u0|Robin|OpaActivity|snapkeymapper|taskerm",

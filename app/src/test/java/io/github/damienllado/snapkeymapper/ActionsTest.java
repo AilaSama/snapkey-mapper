@@ -61,4 +61,21 @@ public class ActionsTest {
         assertFalse(tier0.contains("--uid=1000"));
         assertFalse(tier0.contains("-e"));
     }
+
+    @Test
+    public void shizukuDaemonScriptAndQuotingAreSafe() {
+        assertEquals("''", ShizukuHelper.shQuote(null));
+        assertEquals("'hello world'", ShizukuHelper.shQuote("hello world"));
+        assertEquals("'it'\\''s $HOME `id`'", ShizukuHelper.shQuote("it's $HOME `id`"));
+
+        String script = ShizukuHelper.buildDaemonScript();
+        assertTrue(script.contains("trap '' HUP"));
+        assertTrue(script.contains("exec </dev/null >/dev/null 2>&1"));
+        assertTrue(script.contains("--uid=1000 -e \"$FILTER_EXPR\""));
+        assertTrue(script.contains("sh -c 'echo $$ > /data/local/tmp/skm_logcat.pid; exec \"$@\" 2>/dev/null'"));
+        assertTrue(script.contains("timer_active=0"));
+        // Guard against mksh nested double-quote expansion pitfalls
+        assertFalse(script.contains("\"${uid#\""));
+        assertFalse(script.contains("\"${rel_ms#\""));
+    }
 }

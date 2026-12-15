@@ -39,12 +39,21 @@ public class ListenService extends Service {
     private SharedPreferences settings;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (sp, key) -> {
-        if (!"pattern".equals(key)) return;
-        String next = Prefs.pattern(this);
-        if (!next.equals(cachedPattern)) {
-            cachedPattern = next;
-            filterTier = 2;
-            if (!stopRequested && running) handler.post(this::startReader);
+        if ("pattern".equals(key)) {
+            String next = Prefs.pattern(this);
+            if (!next.equals(cachedPattern)) {
+                cachedPattern = next;
+                filterTier = 2;
+                if (!stopRequested && running) {
+                    if (usingShizukuLog) ShizukuHelper.startDaemon(this);
+                    else handler.post(this::startReader);
+                }
+            }
+            return;
+        }
+        if (usingShizukuLog && key != null
+                && (key.startsWith("single.") || key.startsWith("double.") || key.startsWith("triple.") || key.startsWith("long."))) {
+            ShizukuHelper.syncConfig(this, false);
         }
     };
     private static final String[] SERIES = {"", "single", "double", "triple"};
@@ -91,8 +100,24 @@ public class ListenService extends Service {
         startForeground(1, notification(this, getString(R.string.notif_listening_title), subtitle, 0),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         Timed.check(this, false);
-        if (shizukuReady) ShizukuHelper.ensureAssistantBoundAsync();
-        if (log == null || (shizukuReady && !usingShizukuLog)) {
+        // On-demand callback from uid 2000 daemon for local-only phone actions (flashlight, ringer, timed silent)
+        String runGesture = intent != null ? intent.getStringExtra("run_gesture") : null;
+        if (runGesture != null && !runGesture.isEmpty()) {
+            fire(runGesture);
+        }
+        if (shizukuReady) {
+            // Hand off continuous watching to the HANS/tombstone-immune uid 2000 daemon (with native --uid=1000 -e filtering)
+            Process prev = log;
+            log = null;
+            if (prev != null) prev.destroy();
+            ShizukuHelper.ensureAssistantBoundAsync();
+            if (!usingShizukuLog) {
+                usingShizukuLog = ShizukuHelper.startDaemon(this);
+            } else {
+                ShizukuHelper.syncConfig(this, false);
+            }
+        } else if (log == null) {
+            usingShizukuLog = false;
             filterTier = 2;
             startReader();
         }
@@ -217,6 +242,7 @@ public class ListenService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        boolean wasShizuku = usingShizukuLog;
         usingShizukuLog = false;
         stopRequested = true;
         if (settings != null) settings.unregisterOnSharedPreferenceChangeListener(prefListener);
@@ -224,6 +250,9 @@ public class ListenService extends Service {
         Process p = log;
         log = null;
         if (p != null) p.destroy();
+        // Only terminate the uid 2000 daemon if the user explicitly paused listening (Quick Settings tile);
+        // if ColorOS tears down ListenService under memory pressure, keep the uid 2000 daemon running!
+        if (wasShizuku && Prefs.paused(this)) ShizukuHelper.stopDaemon();
         super.onDestroy();
     }
 
@@ -232,6 +261,7 @@ public class ListenService extends Service {
 
     /** Stops and starts the listener from a screen on display: Android 13+ then grants again the log access a stale listener lost. */
     static void restart(android.app.Activity a, Runnable after) {
+        ShizukuHelper.stopDaemon();
         a.stopService(new Intent(a, ListenService.class));
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (Prefs.pattern(a).isEmpty()) return;

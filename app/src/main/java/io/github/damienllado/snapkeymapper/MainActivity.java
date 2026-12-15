@@ -387,6 +387,7 @@ public class MainActivity extends Activity {
                 : done == total ? getString(R.string.state_choose)
                 : getString(R.string.state_setup, done, total));
         boolean shizukuOk = ShizukuHelper.granted();
+        if (shizukuOk && ListenService.usingShizukuLog) ShizukuHelper.syncConfig(this, false);
         boolean shizukuOn = ShizukuHelper.running();
         shizukuChip.setText(shizukuOk ? getString(R.string.shizuku_ready) : shizukuOn ? getString(R.string.shizuku_grant) : getString(R.string.shizuku_off));
         Ui.ripple(shizukuChip, Ui.shape(this, shizukuOk ? Ui.accent : Ui.card, 17, 0));
