@@ -86,8 +86,9 @@ final class Ui {
             secondaryContainer = night ? 0xFF354B40 : 0xFFCFE9D9;
             onSecondaryContainer = night ? 0xFFCFE9D9 : 0xFF0B1F16;
         }
-        display = new Typeface.Builder(c.getAssets(), "bricolage.ttf").setFontVariationSettings("'wght' 700").build();
-        mono = Typeface.MONOSPACE;
+        // Native Material 3 bold sans-serif (supports Latin + CJK cleanly without bundling a 400 KB font file)
+        if (display == null) display = Typeface.create(Typeface.SANS_SERIF, 700, false);
+        if (mono == null) mono = Typeface.MONOSPACE;
     }
 
     private static int sys(Context c, int res) { return c.getColor(res); }

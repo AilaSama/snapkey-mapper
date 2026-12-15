@@ -103,6 +103,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) Recipes.clearCache();
+    }
+
+    @Override
     protected void onDestroy() {
         try {
             rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuPermListener);

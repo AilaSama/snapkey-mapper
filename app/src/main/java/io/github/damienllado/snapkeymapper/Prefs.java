@@ -246,33 +246,29 @@ final class Prefs {
     /** True when the most recent readLog() call started logcat over Shizuku (uid 2000 shell). */
     static volatile boolean lastLogUsedShizuku;
 
-    /** Runs logcat continuously (lines from now on); prefers Shizuku (uid 2000) to avoid Android 17 background log revocation. */
+    /** Runs unfiltered logcat continuously (used by Key Finder to capture all candidate key lines). */
     static Process readLog(Line line, Runnable onEnd) throws IOException {
-        Process shizukuProc = ShizukuHelper.startLogcatProcess();
+        return readLog(null, null, 0, line, onEnd);
+    }
+
+    /**
+     * Runs logcat continuously; prefers Shizuku (uid 2000) to avoid Android 17 background log revocation.
+     * When filterTier > 0 and pattern is set, filters at logd/logcat native C++ level (--uid=1000 / -e) so
+     * the reader thread sleeps at ~0% CPU until the side key is actually pressed.
+     */
+    static Process readLog(String pattern, String pkgName, int filterTier, Line line, Runnable onEnd) throws IOException {
+        String[] logcatCmd = ShizukuHelper.buildLogcatCommand(pattern, pkgName, filterTier);
+        Process shizukuProc = ShizukuHelper.startLogcatProcess(logcatCmd);
         final Process p;
         if (shizukuProc != null) {
             p = shizukuProc;
             lastLogUsedShizuku = true;
-            // Drain stderr so remote pipe never blocks
-            Thread err = new Thread(() -> {
-                try (java.io.InputStream es = p.getErrorStream()) {
-                    if (es != null) {
-                        byte[] buf = new byte[1024];
-                        while (es.read(buf) > 0) { /* discard */ }
-                    }
-                } catch (IOException ignore) {
-                    // process destroyed
-                }
-            }, "log-stderr");
-            err.setDaemon(true);
-            err.start();
         } else {
-            p = new ProcessBuilder("logcat", "-v", "brief", "-v", "uid", "-T", "1", "-b", "main,system,events")
-                    .redirectErrorStream(true).start();
+            p = new ProcessBuilder(logcatCmd).redirectErrorStream(true).start();
             lastLogUsedShizuku = false;
         }
         Thread t = new Thread(() -> {
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()), 4096)) {
                 String l;
                 while ((l = r.readLine()) != null) line.received(l);
             } catch (IOException ignore) {

@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.IBinder;
@@ -18,21 +19,33 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Foreground service: reads the system log continuously and opens the target when the side key pattern shows up.
- * When Shizuku is authorized, logcat runs under shell uid 2000 (exempt from Android 13–17 LogcatManagerService
- * one-time consent popups and background revocation) with automatic background reconnection.
+ * Foreground service: reads the system log with native logd/logcat filtering (--uid=1000 / -e) so the reader thread
+ * sleeps at ~0% CPU until the side key is actually pressed. When Shizuku is authorized, logcat runs under uid 2000.
  */
 public class ListenService extends Service {
     static volatile boolean running;
     static volatile boolean usingShizukuLog;
+    private static volatile boolean quietChannelReady, alertChannelReady;
     private Process log;
     private static final Pattern RELEASE = Pattern.compile("eventTime=(\\d+)");
     private static final Pattern PRESS = Pattern.compile("downTime=(\\d+)");
     // "logcat -v uid" writes "I/Tag(  1000: 1234): ..." (or "system:" on some builds): the writer of the line
     private static final Pattern SYSTEM = Pattern.compile("^./[^(]*\\(\\s*(1000|system)\\s*:");
     private volatile long lastRelease, alreadySeen, lastDirectFire, streamStartedAt;
-    private volatile int presses, reconnectAttempts;
+    private volatile int presses, reconnectAttempts, filterTier = 2;
     private volatile boolean stopRequested;
+    private volatile String cachedPattern = "";
+    private String pkgName;
+    private SharedPreferences settings;
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (sp, key) -> {
+        if (!"pattern".equals(key)) return;
+        String next = Prefs.pattern(this);
+        if (!next.equals(cachedPattern)) {
+            cachedPattern = next;
+            filterTier = 2;
+            if (!stopRequested && running) handler.post(this::startReader);
+        }
+    };
     private final Handler handler = new Handler(Looper.getMainLooper());
     private static final String[] SERIES = {"", "single", "double", "triple"};
     private volatile int count; // short presses in the current series
@@ -61,14 +74,26 @@ public class ListenService extends Service {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        pkgName = getPackageName();
+        cachedPattern = Prefs.pattern(this);
+        settings = getSharedPreferences("settings", Context.MODE_PRIVATE);
+        settings.registerOnSharedPreferenceChangeListener(prefListener);
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         stopRequested = false;
+        cachedPattern = Prefs.pattern(this);
         boolean shizukuReady = ShizukuHelper.granted();
         String subtitle = getString(shizukuReady ? R.string.notif_listening_shizuku : R.string.notif_listening_text);
         startForeground(1, notification(this, getString(R.string.notif_listening_title), subtitle, 0),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         Timed.check(this, false);
+        if (shizukuReady) ShizukuHelper.ensureAssistantBoundAsync();
         if (log == null || (shizukuReady && !usingShizukuLog)) {
+            filterTier = 2;
             startReader();
         }
         running = true;
@@ -82,7 +107,8 @@ public class ListenService extends Service {
         try {
             streamStartedAt = SystemClock.elapsedRealtime();
             final Process[] holder = new Process[1];
-            holder[0] = Prefs.readLog(this::onLogLine, () -> handler.post(() -> onLogEnded(holder[0])));
+            holder[0] = Prefs.readLog(cachedPattern, pkgName, filterTier,
+                    this::onLogLine, () -> handler.post(() -> onLogEnded(holder[0])));
             log = holder[0];
             usingShizukuLog = Prefs.lastLogUsedShizuku;
             if (presses == 0) {
@@ -99,12 +125,13 @@ public class ListenService extends Service {
 
     private void onLogLine(String l) {
         // Diagnostic: Android logs the launches it blocks
-        if (l.contains(getPackageName()) && l.toLowerCase().contains("background activity")) {
+        String pkg = pkgName != null ? pkgName : getPackageName();
+        if (l.contains(pkg) && l.toLowerCase(java.util.Locale.ROOT).contains("background activity")) {
             diagnostic(getString(R.string.diag_blocked));
             return;
         }
         // Match either standard key-release lines (ACTION_UP + downTime/eventTime) or direct ColorOS event lines (e.g. PowerKey:onLongPress)
-        String pattern = Prefs.pattern(this); // read at each line: a change applies at once, no restart
+        String pattern = cachedPattern;
         if (pattern.isEmpty() || !l.contains(pattern)) return;
         // Any app can write to the log: only lines written by Android itself (uid 1000, "system") count,
         // so an app cannot fire the target by writing a fake key line
@@ -149,9 +176,18 @@ public class ListenService extends Service {
     private void onLogEnded(Process ended) {
         if (stopRequested || ended != log) return;
         log = null;
+        long livedMs = SystemClock.elapsedRealtime() - streamStartedAt;
+        // If native logcat filter flags (--uid / -e) failed immediately on an exotic ROM, downgrade filterTier cleanly
+        if (livedMs < 2500 && filterTier > 0) {
+            filterTier--;
+            handler.postDelayed(() -> {
+                if (!stopRequested && log == null) startReader();
+            }, 300);
+            return;
+        }
         // Under Shizuku (uid 2000), reconnect automatically in the background without foreground consent dialogs
         if (ShizukuHelper.granted()) {
-            if (SystemClock.elapsedRealtime() - streamStartedAt > 10_000) reconnectAttempts = 0;
+            if (livedMs > 10_000) reconnectAttempts = 0;
             if (reconnectAttempts < 8) {
                 reconnectAttempts++;
                 long delayMs = 1500L * Math.min(reconnectAttempts, 4);
@@ -173,10 +209,17 @@ public class ListenService extends Service {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) Recipes.clearCache();
+    }
+
+    @Override
     public void onDestroy() {
         running = false;
         usingShizukuLog = false;
         stopRequested = true;
+        if (settings != null) settings.unregisterOnSharedPreferenceChangeListener(prefListener);
         handler.removeCallbacksAndMessages(null);
         Process p = log;
         log = null;
@@ -206,20 +249,24 @@ public class ListenService extends Service {
     }
 
     static Notification notification(Context c, String title, String text, int flags) {
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
-        // the ongoing notification Android requires is silent and without status bar icon; the "stopped" one stays visible
-        nm.createNotificationChannel(new NotificationChannel(flags == 0 ? "listen_quiet" : "listen", c.getString(R.string.channel_listen),
-                flags == 0 ? NotificationManager.IMPORTANCE_MIN : NotificationManager.IMPORTANCE_LOW));
-        Intent open = new Intent(c, MainActivity.class).putExtra("restart", flags != 0);
-        Notification n = new Notification.Builder(c, flags == 0 ? "listen_quiet" : "listen")
+        boolean quiet = flags == 0;
+        if ((quiet && !quietChannelReady) || (!quiet && !alertChannelReady)) {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            // the ongoing notification Android requires is silent and without status bar icon; the "stopped" one stays visible
+            nm.createNotificationChannel(new NotificationChannel(quiet ? "listen_quiet" : "listen", c.getString(R.string.channel_listen),
+                    quiet ? NotificationManager.IMPORTANCE_MIN : NotificationManager.IMPORTANCE_LOW));
+            if (quiet) quietChannelReady = true;
+            else alertChannelReady = true;
+        }
+        Intent open = new Intent(c, MainActivity.class).putExtra("restart", !quiet);
+        return new Notification.Builder(c, quiet ? "listen_quiet" : "listen")
                 .setSmallIcon(android.R.drawable.ic_menu_send)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setContentIntent(PendingIntent.getActivity(c, flags, open,
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
-                .setAutoCancel(flags != 0)
-                .setOngoing(flags == 0)
+                .setAutoCancel(!quiet)
+                .setOngoing(quiet)
                 .build();
-        return n;
     }
 }

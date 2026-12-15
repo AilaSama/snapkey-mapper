@@ -10,6 +10,5 @@ SnapKey Mapper itself is MIT (see `LICENSE`). It includes or builds with the fol
 | sun-security-android 1.1 (full edition only) | certificate generation for pairing | GPL-2.0 with Classpath exception | https://github.com/MuntashirAkon/sun-security-android |
 | Simple Icons 16.35.0 | brand logos in the recipe library (drawn from the vector paths, built by `tools/logos.py`) | CC0-1.0 | https://github.com/simple-icons/simple-icons |
 | Lucide 1.60.0 | generic icons of the recipe library | ISC, Copyright (c) Lucide Contributors | https://github.com/lucide-icons/lucide |
-| Bricolage Grotesque | font of the app and of the site | SIL Open Font License 1.1, Copyright 2022 The Bricolage Grotesque Project Authors | https://github.com/ateliertriay/bricolage |
 
 Brand names and logos belong to their owners. They appear only to identify the app a recipe opens; no affiliation or endorsement is implied.

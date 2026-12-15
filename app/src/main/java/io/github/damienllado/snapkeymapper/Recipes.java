@@ -84,22 +84,34 @@ final class Recipes {
     private static List<App> cache;
     private static String cachedLang;
 
-    /** Apps in display order: installed apps first, then apps that are not installed, then the Android functions (timer, settings...). */
-    static synchronized List<App> load(Context c) {
+    /** Parsed library without per-app PackageManager IPC checks (fast lookup for find / forLink / count). */
+    private static synchronized List<App> raw(Context c) {
         String lang = Lang.current(c);
         if (cache == null || !lang.equals(cachedLang)) {
             cache = parse(read(c, "recipes/recipes.json"), lang.equals("en") ? null : read(c, "recipes/i18n/" + lang + ".json"));
             cachedLang = lang;
         }
-        List<App> sorted = new ArrayList<>();
-        for (App a : cache) if (!a.system && a.installed(c)) sorted.add(a);
-        for (App a : cache) if (!a.system && !a.installed(c)) sorted.add(a);
-        for (App a : cache) if (a.system) sorted.add(a);
+        return cache;
+    }
+
+    /** Releases cached library JSON from RAM when the UI goes to the background. */
+    static synchronized void clearCache() {
+        cache = null;
+        cachedLang = null;
+    }
+
+    /** Apps in display order: installed apps first, then apps that are not installed, then the Android functions (timer, settings...). */
+    static synchronized List<App> load(Context c) {
+        List<App> all = raw(c);
+        List<App> sorted = new ArrayList<>(all.size());
+        for (App a : all) if (!a.system && a.installed(c)) sorted.add(a);
+        for (App a : all) if (!a.system && !a.installed(c)) sorted.add(a);
+        for (App a : all) if (a.system) sorted.add(a);
         return sorted;
     }
 
     static Recipe find(Context c, String id) {
-        for (App a : load(c)) for (Recipe r : a.recipes) if (r.id.equals(id)) return r;
+        for (App a : raw(c)) for (Recipe r : a.recipes) if (r.id.equals(id)) return r;
         return null;
     }
 
@@ -107,7 +119,7 @@ final class Recipes {
     static Recipe forLink(Context c, String link) {
         Recipe best = null;
         int len = 0;
-        for (App a : load(c)) {
+        for (App a : raw(c)) {
             for (Recipe r : a.recipes) {
                 int i = r.link.indexOf('[');
                 if (i < 0 && r.link.equals(link)) return r;
@@ -126,7 +138,7 @@ final class Recipes {
 
     static int count(Context c) {
         int n = 0;
-        for (App a : load(c)) n += a.recipes.size();
+        for (App a : raw(c)) n += a.recipes.size();
         return n;
     }
 

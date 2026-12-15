@@ -20,6 +20,9 @@ final class PhoneView extends View {
     private final RectF r = new RectF();
     private boolean listening;
     private float pulse;
+    private LinearGradient screenGrad;
+    private boolean screenGradNight;
+    private final ObjectAnimator floatAnim;
     private final ValueAnimator glow = ValueAnimator.ofFloat(0, 1);
 
     PhoneView(Context c) {
@@ -28,23 +31,65 @@ final class PhoneView extends View {
         setRotationX(8);
         setRotation(3);
         setCameraDistance(Ui.dp(c, 900));
-        ObjectAnimator float1 = ObjectAnimator.ofFloat(this, "translationY", -Ui.dp(c, 4), Ui.dp(c, 4));
-        float1.setDuration(2600);
-        float1.setRepeatMode(ValueAnimator.REVERSE);
-        float1.setRepeatCount(ValueAnimator.INFINITE);
-        float1.start();
+        floatAnim = ObjectAnimator.ofFloat(this, "translationY", -Ui.dp(c, 4), Ui.dp(c, 4));
+        floatAnim.setDuration(2600);
+        floatAnim.setRepeatMode(ValueAnimator.REVERSE);
+        floatAnim.setRepeatCount(ValueAnimator.INFINITE);
+        floatAnim.start();
         glow.setDuration(1400);
         glow.setRepeatMode(ValueAnimator.REVERSE);
         glow.setRepeatCount(ValueAnimator.INFINITE);
         glow.setInterpolator(new LinearInterpolator());
-        glow.addUpdateListener(a -> { pulse = (float) a.getAnimatedValue(); invalidate(); });
+        // Quantize updates (~28 steps per half-cycle) instead of blasting 120 FPS redraws
+        glow.addUpdateListener(a -> {
+            float v = (float) a.getAnimatedValue();
+            if (Math.abs(v - pulse) >= 0.035f) {
+                pulse = v;
+                invalidate();
+            }
+        });
     }
 
     void setListening(boolean on) {
         listening = on;
-        if (on && !glow.isStarted()) glow.start();
-        if (!on) { glow.cancel(); pulse = 0; }
+        updateAnimState(getWindowVisibility() == VISIBLE);
+        if (!on) pulse = 0;
         invalidate();
+    }
+
+    private void updateAnimState(boolean visible) {
+        if (visible) {
+            if (floatAnim.isPaused()) floatAnim.resume();
+            else if (!floatAnim.isStarted()) floatAnim.start();
+            if (listening) {
+                if (glow.isPaused()) glow.resume();
+                else if (!glow.isStarted()) glow.start();
+            } else {
+                glow.cancel();
+            }
+        } else {
+            if (floatAnim.isRunning()) floatAnim.pause();
+            if (glow.isRunning()) glow.pause();
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        updateAnimState(visibility == VISIBLE);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        floatAnim.cancel();
+        glow.cancel();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        screenGrad = null;
     }
 
     @Override
@@ -60,12 +105,16 @@ final class PhoneView extends View {
         paint.setStrokeWidth(1.5f * d);
         paint.setColor(Ui.alpha(Ui.accent, 0x88));
         canvas.drawRoundRect(r, 18 * d, 18 * d, paint);
-        // screen (Dynamic Color gradient)
+        // screen (cached Dynamic Color gradient)
         paint.setStyle(Paint.Style.FILL);
         r.set(left + 5 * d, top + 5 * d, right - 5 * d, bottom - 5 * d);
-        int topCol = Ui.night ? Ui.primaryContainer : Ui.accent;
-        int botCol = Ui.night ? Ui.bg : Ui.onPrimaryContainer;
-        paint.setShader(new LinearGradient(0, r.top, 0, r.bottom, topCol, botCol, Shader.TileMode.CLAMP));
+        if (screenGrad == null || screenGradNight != Ui.night) {
+            int topCol = Ui.night ? Ui.primaryContainer : Ui.accent;
+            int botCol = Ui.night ? Ui.bg : Ui.onPrimaryContainer;
+            screenGrad = new LinearGradient(0, r.top, 0, r.bottom, topCol, botCol, Shader.TileMode.CLAMP);
+            screenGradNight = Ui.night;
+        }
+        paint.setShader(screenGrad);
         canvas.drawRoundRect(r, 14 * d, 14 * d, paint);
         paint.setShader(null);
         // app tiles

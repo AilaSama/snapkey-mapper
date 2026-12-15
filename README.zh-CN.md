@@ -42,15 +42,16 @@
 
 ### 1. 下载与安装
 前往 [GitHub Releases](https://github.com/AilaSama/snapkey-mapper/releases/latest) 下载 APK：
-* **`snapkey-mapper-gemini-full.apk`（推荐）**：内置无线调试自动授权 `READ_LOGS`，纯手机端即可完成配置。
-* **`snapkey-mapper-gemini-lite.apk`**：无网络权限，需通过电脑 ADB 手动授权 `READ_LOGS`。
+* **`snapkey-mapper-gemini-full.apk`**：内置无线调试自动授权 `READ_LOGS`，无需电脑或 Shizuku 也能完成传统日志授权。
+* **`snapkey-mapper-gemini-lite.apk`（极致精简，已装 Shizuku 用户强烈推荐）**：无网络权限、体积极小；授权 **Shizuku** 后直接通过 `uid 2000` 稳定监听日志并唤醒 Gemini，无需连接电脑 ADB。
 
-> 若此前安装过原作者官方版，因签名不同，请先卸载原版再安装本版。
+> 若此前安装过原作者官方版，因签名不同，请先卸载原版再安装本版；本分支各版本之间均使用固定 Release 签名，支持直接覆盖升级。
 
 ### 2. 基础权限配置（ColorOS / OxygenOS）
 1. 在系统 **应用信息 → 右上角 ⋮ → 允许受限设置**（侧载安装必需）。
-2. 按应用引导开启 **悬浮窗（显示在其他应用上层）**、**电池无限制 / 允许完全后台行为**，并在应用权限中开启 **后台弹出界面**。
-3. 完成一次 `READ_LOGS` 授权（Full 版可直接在应用内通过无线调试自动授权；或在电脑执行 `adb shell pm grant io.github.damienllado.snapkeymapper android.permission.READ_LOGS`）。
+2. 按应用引导开启 **悬浮窗（显示在其他应用上层）** 与应用权限中的 **后台弹出界面**。
+3. **ColorOS 必设（防止切其他软件时按键无反应）**：前往 **应用信息 → 耗电管理**，开启 **「允许完全后台行为」**（若未放行，ColorOS 墓碑机制会在打开其他应用时冻结本进程，导致按键堆积、切回本应用才一次性触发）。
+4. 授权 **Shizuku**（推荐：自动接管后台持久日志监听 + 唤醒 Gemini），或通过 Full 版内置无线调试 / 电脑 ADB 授权 `READ_LOGS`。
 
 ### 3. 启用 Gemini 悬浮窗预设（219 / 长按 219）
 1. 在系统 **设置 → 应用 → 默认应用 → 数字助理应用** 选择 **Google**，并确认在 Google / Gemini 应用设置中数字助理已切换为 **Gemini**。

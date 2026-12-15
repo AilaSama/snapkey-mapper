@@ -42,15 +42,16 @@ A root-free, open-source fork of [Damien-llado/snapkey-mapper](https://github.co
 
 ### 1. Download & Install
 Grab an APK from [GitHub Releases](https://github.com/AilaSama/snapkey-mapper/releases/latest):
-* **`snapkey-mapper-gemini-full.apk` (recommended)**: grants `READ_LOGS` directly from the phone via local Wireless Debugging.
-* **`snapkey-mapper-gemini-lite.apk`**: no `INTERNET` permission; grant `READ_LOGS` manually via ADB from a computer.
+* **`snapkey-mapper-gemini-full.apk`**: includes in-app local Wireless Debugging setup to grant `READ_LOGS` without a PC or Shizuku.
+* **`snapkey-mapper-gemini-lite.apk` (ultra-lightweight, recommended if using Shizuku)**: no `INTERNET` permission; with **Shizuku** authorized it reads logs directly under `uid 2000` (no PC ADB command required).
 
-> If you already have the upstream release installed, uninstall it first (different signing keys).
+> If you already have the upstream release installed, uninstall it first (different signing keys). Upgrades between releases of this fork install in-place without uninstalling.
 
 ### 2. Required Permissions (ColorOS / OxygenOS)
 1. Open **App info → ⋮ → Allow restricted settings** (required by Android for sideloaded apps).
-2. Follow the in-app setup to enable **Display over other apps**, **Unrestricted battery / Allow background activity**, and enable **Display pop-up windows while running in the background** in ColorOS app permissions.
-3. Grant `READ_LOGS` once (automatically in the Full edition, or via `adb shell pm grant io.github.damienllado.snapkeymapper android.permission.READ_LOGS`).
+2. Follow the in-app setup to enable **Display over other apps** and **Display pop-up windows while running in the background**.
+3. **Important on ColorOS (prevents background freezing)**: open **App info → Battery usage** and enable **Allow background activity / Fully allow background behavior** (otherwise ColorOS HANS freezes the app when another app is in foreground, causing key presses to queue up until you reopen SnapKey Mapper).
+4. Authorize **Shizuku** (recommended — automatically satisfies persistent log reading + Gemini `219`), or grant `READ_LOGS` via Full edition's in-app setup / PC ADB.
 
 ### 3. Enable the Gemini Overlay Presets (219 / Long 219)
 1. In **Settings → Apps → Default apps → Digital assistant app**, select **Google**, and ensure **Gemini** is selected as your assistant inside the Google / Gemini app settings.

@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.damienllado.snapkeymapper"
         minSdk = 30
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.0.22-gemini-m3"
+        versionCode = 25
+        versionName = "1.0.23-gemini-m3"
     }
 
     // "full" sets the log permission up by itself (wireless debugging on this phone, needs the internet permission
@@ -38,9 +38,34 @@ android {
         // the emulator test of the setup needs the x86_64 TLS library; released phones are arm64
         debug { ndk { abiFilters += "x86_64" } }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystore != null) signingConfig = signingConfigs.getByName("release")
             else if (gradle.startParameter.taskNames.any { it.contains("Release") }) throw GradleException("SNAPKEY_KEYSTORE is not set: refusing to build an unsigned release")
+        }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        jniLibs {
+            // Compress libconscrypt_jni.so inside full-release APK (used once during initial wireless pairing)
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += setOf(
+                "META-INF/*.version",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/*.kotlin_module",
+                "DebugProbesKt.bin"
+            )
         }
     }
 

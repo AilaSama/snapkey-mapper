@@ -32,4 +32,33 @@ public class ActionsTest {
             assertFalse(link, Actions.known(link));
         }
     }
+
+    @Test
+    public void logcatFilterEscapingAndTiers() {
+        assertEquals("KEYCODE_ACTION_BUTTON_CLICK", ShizukuHelper.escapeLogcatRegex("KEYCODE_ACTION_BUTTON_CLICK"));
+        assertEquals("PowerKey:onLongPress", ShizukuHelper.escapeLogcatRegex("PowerKey:onLongPress"));
+        assertEquals("a\\.b\\+c\\(d\\)\\[1\\]", ShizukuHelper.escapeLogcatRegex("a.b+c(d)[1]"));
+
+        java.util.List<String> tier2 = java.util.Arrays.asList(
+                ShizukuHelper.buildLogcatCommand("KEYCODE_ACTION_BUTTON_CLICK", "io.github.damienllado.snapkeymapper", 2));
+        assertTrue(tier2.contains("--uid=1000"));
+        assertTrue(tier2.contains("-e"));
+        assertTrue(tier2.contains("KEYCODE_ACTION_BUTTON_CLICK|io\\.github\\.damienllado\\.snapkeymapper.*[Bb]ackground [Aa]ctivity"));
+
+        java.util.List<String> tier1 = java.util.Arrays.asList(
+                ShizukuHelper.buildLogcatCommand("PowerKey:onLongPress", null, 1));
+        assertFalse(tier1.contains("--uid=1000"));
+        assertTrue(tier1.contains("-e"));
+        assertTrue(tier1.contains("PowerKey:onLongPress"));
+
+        java.util.List<String> headerPat = java.util.Arrays.asList(
+                ShizukuHelper.buildLogcatCommand("D/KEYLOG(1000): foo", null, 2));
+        assertTrue(headerPat.contains("--uid=1000"));
+        assertFalse(headerPat.contains("-e"));
+
+        java.util.List<String> tier0 = java.util.Arrays.asList(
+                ShizukuHelper.buildLogcatCommand("KEYCODE_ACTION_BUTTON_CLICK", "pkg", 0));
+        assertFalse(tier0.contains("--uid=1000"));
+        assertFalse(tier0.contains("-e"));
+    }
 }
