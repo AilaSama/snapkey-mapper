@@ -151,7 +151,7 @@ public class FinderActivity extends Activity {
             showCapture();
             return;
         }
-        if (checkSelfPermission(Manifest.permission.READ_LOGS) != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.READ_LOGS) != PackageManager.PERMISSION_GRANTED && !ShizukuHelper.granted()) {
             Toast.makeText(this, getString(R.string.finder_need_log), Toast.LENGTH_LONG).show();
             startActivity(new Intent(this, SetupActivity.class));
             return;

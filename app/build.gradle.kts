@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.damienllado.snapkeymapper"
         minSdk = 30
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.0.21-gemini-m3"
+        versionCode = 24
+        versionName = "1.0.22-gemini-m3"
     }
 
     // "full" sets the log permission up by itself (wireless debugging on this phone, needs the internet permission

@@ -243,10 +243,34 @@ final class Prefs {
         return i;
     }
 
-    /** Runs logcat continuously (lines from now on); onEnd is called if the process stops. */
+    /** True when the most recent readLog() call started logcat over Shizuku (uid 2000 shell). */
+    static volatile boolean lastLogUsedShizuku;
+
+    /** Runs logcat continuously (lines from now on); prefers Shizuku (uid 2000) to avoid Android 17 background log revocation. */
     static Process readLog(Line line, Runnable onEnd) throws IOException {
-        Process p = new ProcessBuilder("logcat", "-v", "brief", "-v", "uid", "-T", "1", "-b", "main,system,events")
-                .redirectErrorStream(true).start();
+        Process shizukuProc = ShizukuHelper.startLogcatProcess();
+        final Process p;
+        if (shizukuProc != null) {
+            p = shizukuProc;
+            lastLogUsedShizuku = true;
+            // Drain stderr so remote pipe never blocks
+            Thread err = new Thread(() -> {
+                try (java.io.InputStream es = p.getErrorStream()) {
+                    if (es != null) {
+                        byte[] buf = new byte[1024];
+                        while (es.read(buf) > 0) { /* discard */ }
+                    }
+                } catch (IOException ignore) {
+                    // process destroyed
+                }
+            }, "log-stderr");
+            err.setDaemon(true);
+            err.start();
+        } else {
+            p = new ProcessBuilder("logcat", "-v", "brief", "-v", "uid", "-T", "1", "-b", "main,system,events")
+                    .redirectErrorStream(true).start();
+            lastLogUsedShizuku = false;
+        }
         Thread t = new Thread(() -> {
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String l;

@@ -28,7 +28,7 @@ public class SetupActivity extends Activity {
     /** Which steps are done: log reading, display over other apps, battery, native Snap Key action off (ticked by the user). */
     static boolean[] steps(Context c) {
         return new boolean[]{
-                c.checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED,
+                c.checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED || ShizukuHelper.granted(),
                 Settings.canDrawOverlays(c),
                 // ColorOS has its own battery manager and may keep saying "optimized": the user can say it is done
                 c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName()) || Prefs.skipped(c, "battery"),

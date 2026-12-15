@@ -65,7 +65,9 @@ final class Diagnostic {
                     java.util.regex.Pattern.CASE_INSENSITIVE);
             java.util.List<String> matched = new java.util.ArrayList<>();
             try {
-                Process proc = new ProcessBuilder("logcat", "-d", "-t", "600", "-v", "time", "-b", "main,system,events")
+                Process shizukuDump = ShizukuHelper.dumpLogcatProcess(600);
+                Process proc = shizukuDump != null ? shizukuDump
+                        : new ProcessBuilder("logcat", "-d", "-t", "600", "-v", "time", "-b", "main,system,events")
                         .redirectErrorStream(true).start();
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
                     String line;

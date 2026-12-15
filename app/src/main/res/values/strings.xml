@@ -219,6 +219,8 @@
     <string name="shizuku_start_first">Start Shizuku, then come back and authorize</string>
     <string name="shizuku_ready_toast">Shizuku is connected and authorized</string>
     <string name="menu_gemini_diag">Gemini diagnostics</string>
+    <string name="state_listening_shizuku">Listening · Shizuku persistent log</string>
+    <string name="notif_listening_shizuku">Watching the key via Shizuku (persistent, no re-auth needed)</string>
     <string name="share_title">Share a shortcut</string>
     <string name="share_help">Copy what this press does as a short text for a message or a comment, or paste one you received.</string>
     <string name="share_copy">Copy this shortcut</string>

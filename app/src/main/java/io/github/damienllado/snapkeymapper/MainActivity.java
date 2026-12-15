@@ -37,11 +37,17 @@ public class MainActivity extends Activity {
     private View restartHelp, restartButton;
     private PhoneView phone;
     private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuPermListener = (req, res) -> runOnUiThread(() -> {
-        if (ShizukuHelper.granted()) ShizukuHelper.ensureAssistantBoundAsync();
+        if (ShizukuHelper.granted()) {
+            ShizukuHelper.ensureAssistantBoundAsync();
+            if (ListenService.running && !ListenService.usingShizukuLog) startListening();
+        }
         refresh();
     });
     private final rikka.shizuku.Shizuku.OnBinderReceivedListener shizukuBinderListener = () -> runOnUiThread(() -> {
-        if (ShizukuHelper.granted()) ShizukuHelper.ensureAssistantBoundAsync();
+        if (ShizukuHelper.granted()) {
+            ShizukuHelper.ensureAssistantBoundAsync();
+            if (ListenService.running && !ListenService.usingShizukuLog) startListening();
+        }
         refresh();
     });
 
@@ -370,7 +376,10 @@ public class MainActivity extends Activity {
     private void refresh() {
         int done = SetupActivity.done(this), total = SetupActivity.TOTAL;
         boolean on = ListenService.running;
-        heroState.setText(on ? getString(R.string.state_listening) : Prefs.paused(this) ? getString(R.string.state_paused) : done == total ? getString(R.string.state_choose) : getString(R.string.state_setup, done, total));
+        heroState.setText(on ? getString(ListenService.usingShizukuLog ? R.string.state_listening_shizuku : R.string.state_listening)
+                : Prefs.paused(this) ? getString(R.string.state_paused)
+                : done == total ? getString(R.string.state_choose)
+                : getString(R.string.state_setup, done, total));
         boolean shizukuOk = ShizukuHelper.granted();
         boolean shizukuOn = ShizukuHelper.running();
         shizukuChip.setText(shizukuOk ? getString(R.string.shizuku_ready) : shizukuOn ? getString(R.string.shizuku_grant) : getString(R.string.shizuku_off));
@@ -469,9 +478,10 @@ public class MainActivity extends Activity {
         if (code == IMPORTED) recreate(); // the press chosen for the link becomes the one shown
     }
 
-    /** Set up and something chosen to open: listen, with nothing to press (the grant of the permission closes the app, which is then not listening). */
+    /** Set up and something chosen to open: listen, with nothing to press (and upgrade to Shizuku logcat automatically when available). */
     private void listenIfReady() {
-        if (SetupActivity.done(this) == SetupActivity.TOTAL && Prefs.hasAnyTarget(this) && !ListenService.running && !Prefs.paused(this)) startListening();
+        if (SetupActivity.done(this) == SetupActivity.TOTAL && Prefs.hasAnyTarget(this) && !Prefs.paused(this)
+                && (!ListenService.running || (ShizukuHelper.granted() && !ListenService.usingShizukuLog))) startListening();
     }
 
     private void startListening() {

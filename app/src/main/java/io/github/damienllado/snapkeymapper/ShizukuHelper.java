@@ -83,6 +83,37 @@ final class ShizukuHelper {
         runShellAsync(ENSURE_BOUND_SH, "shizuku-rebind");
     }
 
+    /**
+     * Spawns logcat under Shizuku (uid 2000 shell). Unlike app-level READ_LOGS, shell uid 2000 is exempt from
+     * Android 13–17 LogcatManagerService consent prompts and background revocation after leaving the app.
+     */
+    static Process startLogcatProcess() {
+        if (!granted()) return null;
+        try {
+            Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
+            m.setAccessible(true);
+            return (Process) m.invoke(null,
+                    new String[]{"logcat", "-v", "brief", "-v", "uid", "-T", "1", "-b", "main,system,events"},
+                    null, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Runs a one-shot logcat dump via Shizuku (avoids LogAccessDialogActivity on Android 13–17). */
+    static Process dumpLogcatProcess(int tailLines) {
+        if (!granted()) return null;
+        try {
+            Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
+            m.setAccessible(true);
+            return (Process) m.invoke(null,
+                    new String[]{"logcat", "-d", "-t", String.valueOf(tailLines), "-v", "time", "-b", "main,system,events"},
+                    null, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** Sends "input keyevent [--longpress] <code>" via Shizuku, auto-rebinding GsaVoiceInteractionService if needed. */
     static void keyEvent(Context c, int keyCode) {
         keyEvent(c, keyCode, false);

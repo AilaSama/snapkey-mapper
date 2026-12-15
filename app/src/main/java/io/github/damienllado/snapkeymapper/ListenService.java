@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.IOException;
 import java.util.regex.Matcher;
@@ -18,18 +19,19 @@ import java.util.regex.Pattern;
 
 /**
  * Foreground service: reads the system log continuously and opens the target when the side key pattern shows up.
- * Android 13+ only allows log reading if it starts while the app is in the foreground:
- * the service is therefore started from the app screen and never restarted by the system.
+ * When Shizuku is authorized, logcat runs under shell uid 2000 (exempt from Android 13–17 LogcatManagerService
+ * one-time consent popups and background revocation) with automatic background reconnection.
  */
 public class ListenService extends Service {
     static volatile boolean running;
+    static volatile boolean usingShizukuLog;
     private Process log;
     private static final Pattern RELEASE = Pattern.compile("eventTime=(\\d+)");
     private static final Pattern PRESS = Pattern.compile("downTime=(\\d+)");
     // "logcat -v uid" writes "I/Tag(  1000: 1234): ..." (or "system:" on some builds): the writer of the line
     private static final Pattern SYSTEM = Pattern.compile("^./[^(]*\\(\\s*(1000|system)\\s*:");
-    private volatile long lastRelease, alreadySeen, lastDirectFire;
-    private volatile int presses;
+    private volatile long lastRelease, alreadySeen, lastDirectFire, streamStartedAt;
+    private volatile int presses, reconnectAttempts;
     private volatile boolean stopRequested;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private static final String[] SERIES = {"", "single", "double", "triple"};
@@ -60,70 +62,108 @@ public class ListenService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(1, notification(this, getString(R.string.notif_listening_title), getString(R.string.notif_listening_text), 0),
+        stopRequested = false;
+        boolean shizukuReady = ShizukuHelper.granted();
+        String subtitle = getString(shizukuReady ? R.string.notif_listening_shizuku : R.string.notif_listening_text);
+        startForeground(1, notification(this, getString(R.string.notif_listening_title), subtitle, 0),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         Timed.check(this, false);
-        if (log == null) {
-            try {
-                log = Prefs.readLog(l -> {
-                    // Diagnostic: Android logs the launches it blocks
-                    if (l.contains(getPackageName()) && l.toLowerCase().contains("background activity")) {
-                        diagnostic(getString(R.string.diag_blocked));
-                        return;
-                    }
-                    // Match either standard key-release lines (ACTION_UP + downTime/eventTime) or direct ColorOS event lines (e.g. PowerKey:onLongPress)
-                    String pattern = Prefs.pattern(this); // read at each line: a change applies at once, no restart
-                    if (pattern.isEmpty() || !l.contains(pattern)) return;
-                    // Any app can write to the log: only lines written by Android itself (uid 1000, "system") count,
-                    // so an app cannot fire the target by writing a fake key line
-                    if (!SYSTEM.matcher(l).find()) return;
-                    if (!l.contains("ACTION_UP")) {
-                        // Direct single-line ColorOS trigger (e.g. KEYLOG_SinglePowerKeyMonitor / PowerKey:onLongPress on Reno16 ColorOS 17)
-                        if (pattern.startsWith("KEYCODE_")) return;
-                        long now = android.os.SystemClock.elapsedRealtime();
-                        if (now - lastDirectFire < 700) return;
-                        lastDirectFire = now;
-                        boolean wantsLong = pattern.toLowerCase(java.util.Locale.ROOT).contains("long");
-                        String directGesture = wantsLong && Prefs.hasTarget(this, "long") ? "long"
-                                : Prefs.hasTarget(this, "single") ? "single"
-                                : Prefs.hasTarget(this, "long") ? "long" : "double";
-                        fire(directGesture);
-                        return;
-                    }
-                    Matcher end = RELEASE.matcher(l), start = PRESS.matcher(l);
-                    if (!end.find() || !start.find()) return;
-                    long release = Long.parseLong(end.group(1)) / 1_000_000, press = Long.parseLong(start.group(1)) / 1_000_000;
-                    if (release == alreadySeen) return; // same press logged on several lines
-                    alreadySeen = release;
-                    long previous = lastRelease;
-                    lastRelease = release;
-                    boolean isLong = release - press >= 500;
-                    handler.removeCallbacks(pending);
-                    if (isLong) {
-                        count = 0; // a long press ends a series of short presses
-                        fire("long");
-                        return;
-                    }
-                    // a short press within 600 ms of the one before adds to the series; otherwise the series before was complete
-                    if (count > 0 && press - previous > 600) fire(SERIES[Math.min(count, 3)]);
-                    count = count > 0 && press - previous <= 600 ? Math.min(count + 1, 3) : 1;
-                    // wait (a bit more than 600 ms: the log comes late) only if a longer series opens something
-                    boolean longer = false;
-                    for (int n = count + 1; n <= 3; n++) longer |= Prefs.hasTarget(this, SERIES[n]);
-                    if (longer) handler.postDelayed(pending, 700);
-                    else pending.run();
-                }, () -> {
-                    if (stopRequested) return;
-                    warnStopped(this);
-                    stopSelf();
-                });
-            } catch (IOException e) {
-                warnStopped(this);
-                stopSelf();
-            }
+        if (log == null || (shizukuReady && !usingShizukuLog)) {
+            startReader();
         }
         running = true;
-        return START_NOT_STICKY;
+        return usingShizukuLog ? START_STICKY : START_NOT_STICKY;
+    }
+
+    private void startReader() {
+        Process prev = log;
+        log = null;
+        if (prev != null) prev.destroy();
+        try {
+            streamStartedAt = SystemClock.elapsedRealtime();
+            final Process[] holder = new Process[1];
+            holder[0] = Prefs.readLog(this::onLogLine, () -> handler.post(() -> onLogEnded(holder[0])));
+            log = holder[0];
+            usingShizukuLog = Prefs.lastLogUsedShizuku;
+            if (presses == 0) {
+                getSystemService(NotificationManager.class).notify(1, notification(this,
+                        getString(R.string.notif_listening_title),
+                        getString(usingShizukuLog ? R.string.notif_listening_shizuku : R.string.notif_listening_text), 0));
+            }
+        } catch (IOException e) {
+            usingShizukuLog = false;
+            warnStopped(this);
+            stopSelf();
+        }
+    }
+
+    private void onLogLine(String l) {
+        // Diagnostic: Android logs the launches it blocks
+        if (l.contains(getPackageName()) && l.toLowerCase().contains("background activity")) {
+            diagnostic(getString(R.string.diag_blocked));
+            return;
+        }
+        // Match either standard key-release lines (ACTION_UP + downTime/eventTime) or direct ColorOS event lines (e.g. PowerKey:onLongPress)
+        String pattern = Prefs.pattern(this); // read at each line: a change applies at once, no restart
+        if (pattern.isEmpty() || !l.contains(pattern)) return;
+        // Any app can write to the log: only lines written by Android itself (uid 1000, "system") count,
+        // so an app cannot fire the target by writing a fake key line
+        if (!SYSTEM.matcher(l).find()) return;
+        if (!l.contains("ACTION_UP")) {
+            // Direct single-line ColorOS trigger (e.g. KEYLOG_SinglePowerKeyMonitor / PowerKey:onLongPress on ColorOS 17)
+            if (pattern.startsWith("KEYCODE_")) return;
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastDirectFire < 700) return;
+            lastDirectFire = now;
+            boolean wantsLong = pattern.toLowerCase(java.util.Locale.ROOT).contains("long");
+            String directGesture = wantsLong && Prefs.hasTarget(this, "long") ? "long"
+                    : Prefs.hasTarget(this, "single") ? "single"
+                    : Prefs.hasTarget(this, "long") ? "long" : "double";
+            fire(directGesture);
+            return;
+        }
+        Matcher end = RELEASE.matcher(l), start = PRESS.matcher(l);
+        if (!end.find() || !start.find()) return;
+        long release = Long.parseLong(end.group(1)) / 1_000_000, press = Long.parseLong(start.group(1)) / 1_000_000;
+        if (release == alreadySeen) return; // same press logged on several lines
+        alreadySeen = release;
+        long previous = lastRelease;
+        lastRelease = release;
+        boolean isLong = release - press >= 500;
+        handler.removeCallbacks(pending);
+        if (isLong) {
+            count = 0; // a long press ends a series of short presses
+            fire("long");
+            return;
+        }
+        // a short press within 600 ms of the one before adds to the series; otherwise the series before was complete
+        if (count > 0 && press - previous > 600) fire(SERIES[Math.min(count, 3)]);
+        count = count > 0 && press - previous <= 600 ? Math.min(count + 1, 3) : 1;
+        // wait (a bit more than 600 ms: the log comes late) only if a longer series opens something
+        boolean longer = false;
+        for (int n = count + 1; n <= 3; n++) longer |= Prefs.hasTarget(this, SERIES[n]);
+        if (longer) handler.postDelayed(pending, 700);
+        else pending.run();
+    }
+
+    private void onLogEnded(Process ended) {
+        if (stopRequested || ended != log) return;
+        log = null;
+        // Under Shizuku (uid 2000), reconnect automatically in the background without foreground consent dialogs
+        if (ShizukuHelper.granted()) {
+            if (SystemClock.elapsedRealtime() - streamStartedAt > 10_000) reconnectAttempts = 0;
+            if (reconnectAttempts < 8) {
+                reconnectAttempts++;
+                long delayMs = 1500L * Math.min(reconnectAttempts, 4);
+                handler.postDelayed(() -> {
+                    if (!stopRequested && log == null) startReader();
+                }, delayMs);
+                return;
+            }
+        }
+        usingShizukuLog = false;
+        warnStopped(this);
+        stopSelf();
     }
 
     /** Shows in the notification how many presses were seen and what happened at the last one. */
@@ -135,9 +175,12 @@ public class ListenService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        usingShizukuLog = false;
         stopRequested = true;
-        handler.removeCallbacks(pending);
-        if (log != null) log.destroy();
+        handler.removeCallbacksAndMessages(null);
+        Process p = log;
+        log = null;
+        if (p != null) p.destroy();
         super.onDestroy();
     }
 

@@ -69,7 +69,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.21-build-${{ github.run_number }}"
+          VER=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d'"' -f2)
+          TAG="v${VER}-build-${{ github.run_number }}"
           SUMS=$(cat release-apks/SHA256SUMS.txt)
           gh release create "$TAG" release-apks/snapkey-mapper-gemini-full.apk release-apks/snapkey-mapper-gemini-lite.apk \
             --title "SnapKey Mapper Material 3 & Gemini ($TAG)" \

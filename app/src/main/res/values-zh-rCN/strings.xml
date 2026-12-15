@@ -218,6 +218,8 @@
     <string name="shizuku_start_first">请先在 Shizuku 中启动服务，再返回授权</string>
     <string name="shizuku_ready_toast">Shizuku 已连接并授权，可直接使用 Gemini 浮窗预设</string>
     <string name="menu_gemini_diag">Gemini 唤醒诊断</string>
+    <string name="state_listening_shizuku">监听中 · Shizuku 持久通道</string>
+    <string name="notif_listening_shizuku">正在通过 Shizuku 持久监听按键（退出后台不掉线、免重复授权）</string>
     <string name="share_title">分享快捷方式</string>
     <string name="share_help">把这次按键的操作复制成一小段文字，用于消息或评论；也可以粘贴收到的快捷方式。</string>
     <string name="share_copy">复制此快捷方式</string>
